@@ -9,3 +9,6 @@ Doses are teaching references; confirm against local formulary and protocol.
 
 Open `index.html` in any browser, or use the GitHub Pages link. Progress saves in the browser (localStorage);
 use Export/Import to move cases between computers.
+
+## Install as an Edge/Chrome extension
+Open **install.html** on the site (`https://taher200.github.io/powerped-halwai/install.html`) or download `Peds_Order_Navigator_Extension.zip` from this repo, extract it, then `edge://extensions` → Developer mode → **Load unpacked**.
