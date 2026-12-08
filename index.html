@@ -97,6 +97,11 @@ main{min-height:60vh}
 #printarea{display:none}
 @media print{body.printing>*:not(#printarea){display:none!important}body.printing #printarea{display:block}#printarea pre{white-space:pre-wrap;font:11pt Consolas,monospace}}
 @media(max-width:700px){.tabs button span{display:none}.tabs button b{font-size:13px}}
+.abar{display:flex;gap:10px;align-items:center;padding:7px 12px;background:#e8f1fa;border-bottom:1px solid #b5c4d3;cursor:pointer;font-size:13px}
+.abar.r{background:#fde8e6;border-color:#e0a39c}.abar.a{background:#fff6dc;border-color:#e2c66b}
+.abar .abm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#33475b}.abar u{color:#1c5e99;white-space:nowrap}
+.tipbox{background:#eaf4ff;border:1px solid #a9c8ea;padding:6px 8px;margin:6px 0;font-size:12px}
+.meter{height:10px;background:#e3eaf1;border-radius:5px;overflow:hidden;margin-bottom:6px}.meter i{display:block;height:100%;background:#2e8b57}
 </style>
 </head>
 <body>
@@ -105,7 +110,7 @@ main{min-height:60vh}
 
 <div class="simstrip"><b>SIMULATION ONLY: synthetic patients.</b> Not a medical device. Doses are teaching references; confirm with your formulary and local protocol.</div>
 <div id="banner" class="banner"></div>
-<div id="tabs" class="tabs noprint"></div><nav id="nav" class="subnav noprint"></nav><main id="main"></main>
+<div id="tabs" class="tabs noprint"></div><nav id="nav" class="subnav noprint"></nav><div id="abar" class="noprint"></div><main id="main"></main>
 <footer>Single-file offline tool: no network requests. Data autosaves in this browser only (localStorage); use Export/Import to move cases between computers or email the .json. To share, attach this .html file to an email; it opens in any modern browser on a virtual desktop.</footer>
 <dialog id="dlg"></dialog>
 <script>
@@ -505,6 +510,80 @@ CASES.uti.px=[[/UTI|pyelo|fever/i,/Urinalysis|Urine Culture|Creatinine|Blood Cul
  [/oral|well-appearing/i,/Oral Hydration|Cephalexin/],
  [/ill|vomit|unable|sepsis|IV/i,/Admit to Pediatric|Peripheral IV|^Gentamicin|Ceftriaxone|IV-to-PO|Blood Culture/]];
 
+/* ===================== pathway alerts (CDS-style), CPS tips, documentation requirements ===================== */
+/* each rule returns [level, message, orderRegex?]; level: red | amber | tip */
+CASES.eos.alerts=h=>{const r=[];
+ if(h.pend(/^Ampicillin|^Gentamicin$/)&&!h.pend(/Blood Culture/))r.push(['red','Antibiotics ordered without a blood culture. Collect blood culture (≥1 mL) BEFORE the first dose.',/^Ampicillin|^Gentamicin$|Blood Culture/]);
+ const t=h.firstSigned(/^Ampicillin/);if(t&&!h.gv(/Ampicillin/).length&&Date.now()-t>60*60e3)r.push(['red','First ampicillin dose not charted >60 min after signing: symptomatic infant, give without delay.']);
+ if(!h.pend(/^Ampicillin/))r.push(['amber','Symptomatic infant with suspected EOS: empiric ampicillin + gentamicin not yet ordered (CPS: treat all unwell infants after cultures).',/^Ampicillin|^Gentamicin$/]);
+ if(h.pend(/Breastfeeding/)&&!h.res(/rapid HIV/).some(x=>/NON/i.test(x.val)))r.push(['red','Breast milk ordered while maternal HIV status is unknown. Hold until rapid HIV is NON-reactive.',/Breastfeeding/]);
+ if(h.res(/rapid HIV/).some(x=>/reactive/i.test(x.val)&&!/NON/i.test(x.val)))r.push(['red','Maternal rapid HIV REACTIVE: start infant ARV prophylaxis ASAP (≤6 h), no breast milk, urgent ID consult.']);
+ if(!h.pend(/Hepatitis B Vaccine/))r.push(['amber','Maternal HBsAg unknown: hepatitis B vaccine due within 12 h of birth.',/Hepatitis B/]);
+ if(h.res(/HBsAg/).some(x=>/positive/i.test(x.val))&&!h.pend(/HBIG/))r.push(['red','Maternal HBsAg POSITIVE: give HBIG + vaccine (ideally ≤12 h).',/HBIG/]);
+ if(!h.pend(/Phytonadione|Vitamin K/))r.push(['amber','Vitamin K 1 mg IM not ordered (within 6 h of birth).',/Vitamin K|Phytonadione/]);
+ if(h.pend(/Erythromycin/))r.push(['tip','Erythromycin eye prophylaxis: CPS no longer recommends routine use; order only if provincial/local policy requires it.',/Erythromycin/]);
+ if(h.res(/CRP \(12/).some(x=>parseFloat(x.val)>=10))r.push(['tip','Rising CRP: CRP alone should not prolong antibiotics when the blood culture is negative and the infant is well.']);
+ if(h.res(/culture: (36|48)/).some(x=>/no growth/i.test(x.val))&&h.on(/^Ampicillin/))r.push(['amber','Blood culture negative at 36–48 h: if the infant is clinically well, STOP antibiotics now.',/Antibiotic Stop/]);
+ if(h.on(/^Gentamicin$/)&&h.ageH()>48&&!h.pend(/Gentamicin Level|Creatinine/))r.push(['amber','Gentamicin beyond 48 h: order a level and creatinine.',/Gentamicin Level|Creatinine/]);
+ if(h.v.spo2<92&&!h.pend(/Chest X-ray/))r.push(['amber','Hypoxemia in a symptomatic newborn: CXR and blood gas recommended.',/Chest X-ray|Blood Gas/]);
+ if(h.pend(/Lumbar Puncture/)&&h.v.spo2<90)r.push(['tip','LP while unstable: defer and do not delay antibiotics.',/Lumbar/]);
+ return r};
+CASES.eos.tips=['Blood culture ≥1 mL before antibiotics; never delay antibiotics for LP or imaging in a symptomatic infant.','CBC is most informative at 6–12 h of age; a normal CBC/CRP does not exclude sepsis.','Ampicillin + gentamicin is first-line empiric therapy; meningitis doses differ: decide on LP early if culture positive.','Reassess at 36–48 h: stop antibiotics if culture negative and infant well.','No prenatal care: expedited maternal HIV, HBsAg, syphilis, HCV, GBS and blood group; hepatitis B vaccine within 12 h.','Hold breast milk until rapid HIV is non-reactive; support expression to protect supply.','Document maternal risk factors (ROM duration, GBS, IAP, fever) and serial exams q4h.'];
+CASES.eos.req=[['Gestational age',/\b\d{2}\s?\+\s?\d\b|weeks|\bwk\b/i],['Birth/dosing weight',/\bkg\b|\b\d{4}\s?g\b/i],['ROM duration',/ROM|rupture of membranes/i],['GBS status',/GBS/],['Intrapartum antibiotics (IAP)',/IAP|intrapartum antibiotic/i],['Maternal fever',/intrapartum (fever|temp)|maternal (fever|temp)/i],['Vital signs',/HR|heart rate/i],['SpO₂',/SpO/],['Blood culture before antibiotics',/blood culture/i],['Antibiotics with dose',/(ampicillin|gentamicin)[^\n]{0,40}\d+(\.\d+)?\s?mg/i],['Feeding plan',/formula|breast|feed|NPO/i],['36–48 h review plan',/36|48\s?h/i]];
+
+CASES.nrp.alerts=h=>{const r=[];
+ if(h.res(/after 30 s PPV via ETT|after 30 s effective/).some(x=>/^50|<60/.test(x.val))&&!h.pend(/Compressions/))r.push(['red','HR <60 after 30 s of ventilation that moves the chest: start 3:1 compressions with FiO₂ 1.0.',/Compressions/]);
+ if(h.res(/after 60 s compressions/).length&&!h.pend(/^Epinephrine/))r.push(['red','HR <60 after 60 s of coordinated compressions: give IV/IO epinephrine 0.01–0.03 mg/kg.',/Epinephrine|UVC/]);
+ if(h.pend(/^Epinephrine/)&&!h.pend(/UVC/))r.push(['amber','Epinephrine ordered without vascular access: place UVC/IO; ET dose (0.05–0.1 mg/kg) only while access is obtained.',/UVC|Epinephrine/]);
+ if(h.pend(/Positive Pressure/)&&!h.pend(/ECG/))r.push(['amber','PPV in progress: ECG is recommended for accurate heart rate.',/ECG/]);
+ if(h.res(/Cord arterial/).some(x=>{const m=/pH\s*([\d.]+).*BE\s*[−-]\s*(\d+)/.exec(x.val);return m&&(+m[1]<=7.0||+m[2]>=16)}))r.push(['amber','Cord gas meets the acidosis criterion for cooling (pH ≤7.0 or BE ≥16): document a Sarnat exam now.',/Sarnat|Hypothermia/]);
+ if(h.res(/Sarnat/).some(x=>/moderate|severe/i.test(x.val)))r.push([h.pend(/Hypothermia Eligibility/)?'amber':'red','Moderate–severe encephalopathy: start therapeutic hypothermia within 6 h of birth (age now '+Math.round(h.ageH()*10)/10+' h). Call the cooling centre.',/Hypothermia|Temperature/]);
+ if(h.v.temp>37.5)r.push(['red','Hyperthermia after resuscitation worsens HIE outcomes: avoid; reduce radiant warmer output.']);
+ if(h.on(/D10W/)===false&&h.res(/Glucose/).some(x=>parseFloat(x.val)<2.6))r.push(['red','Glucose <2.6 mmol/L post-resuscitation: start D10W and recheck in 30–60 min.',/D10W|Glucose/]);
+ return r};
+CASES.nrp.tips=['Ventilation is the priority: confirm chest movement and use corrective steps before escalating.','Start 21% O₂ for ≥35 wk; titrate to preductal SpO₂ targets by minute.','3:1 compressions with FiO₂ 1.0 only after 30 s of effective ventilation (ideally via advanced airway).','Epinephrine 0.01–0.03 mg/kg IV/IO (0.1 mg/mL) q3–5 min; ET 0.05–0.1 mg/kg only while access is obtained.','Volume 10 mL/kg NS for suspected blood loss or poor response.','Post-resuscitation: glucose, temperature 36.5–37.5 °C (avoid hyperthermia), Sarnat exam, cooling within 6 h if eligible.','Record times: birth, PPV, intubation, compressions, each epinephrine dose, ROSC, Apgars.'];
+CASES.nrp.req=[['Time of birth',/time of birth|born at|birth\s*(time|at)/i],['Initial steps',/dry|stimulat|initial steps/i],['PPV start / FiO₂',/PPV|ventilat/i],['Heart rate timeline',/HR|heart rate/i],['Advanced airway',/ETT|intubat|laryngeal mask/i],['Compressions',/compression/i],['Epinephrine dose/route/time',/epinephrine[^\n]{0,60}(mg|mL)/i],['Apgars',/Apgar/i],['Cord gas',/cord[^\n]{0,20}(gas|pH)/i],['Encephalopathy (Sarnat)',/Sarnat|encephalopath/i],['Cooling decision',/cool|hypothermia/i]];
+
+CASES.asthma.alerts=h=>{const r=[],pr=h.res(/PRAM/),last=pr.length?parseInt(pr[pr.length-1].val):6;
+ if(h.v.spo2<92&&!h.pend(/^Oxygen/))r.push(['red','SpO₂ <92%: start oxygen to keep SpO₂ ≥92%.',/^Oxygen/]);
+ if(last>=8)r.push(['red','PRAM ≥8 (severe): salbutamol + ipratropium q20 min, systemic steroid, IV magnesium 40–50 mg/kg (max 2 g); PICU if impending failure.',/Magnesium|Ipratropium|PICU/]);
+ const st=h.gv(/Dexamethasone|Prednis/);if(!st.length&&Date.now()-h.arrival>60*60e3)r.push(['amber','No systemic corticosteroid given within the first hour of a moderate exacerbation.',/Dexamethasone|Prednis/]);
+ if(h.pend(/Dexamethasone/)&&h.pend(/Prednis/))r.push(['amber','Two systemic corticosteroids ordered: choose ONE.',/Dexamethasone|Prednis/]);
+ if(h.pend(/Chest X-ray/))r.push(['amber','CXR is not routine in asthma: order only for focal signs, suspected air leak or poor response.',/Chest X-ray/]);
+ if(h.gv(/Salbutamol/).length>=3&&last>=4)r.push(['amber','Still PRAM ≥4 after 3 bronchodilator doses: reassess, consider IV magnesium and admission.',/Magnesium|Admit/]);
+ if(last<=3&&pr.length&&!h.pend(/Inhaled Corticosteroid/))r.push(['amber','Improving towards discharge: start an ICS controller, give a written action plan and teach spacer technique.',/Inhaled Corticosteroid|Action Plan/]);
+ if(last<=3&&pr.length)r.push(['tip','Discharge when PRAM 0–3 is sustained 1–2 h after the last bronchodilator and SpO₂ ≥92% in room air.']);
+ return r};
+CASES.asthma.tips=['Score PRAM at arrival, after each treatment and 4 h after steroids.','MDI + spacer is preferred over nebulizer: <20 kg 5 puffs, ≥20 kg 10 puffs salbutamol.','Give the systemic steroid in the first hour for moderate/severe exacerbations.','Ipratropium with the first 3 salbutamol doses for severe (consider for PRAM 6–7).','IV magnesium 40–50 mg/kg (max 2 g) over 20 min for severe or incomplete response; monitor BP.','CXR and blood gas are not routine.','Every discharge: ICS controller, written action plan, spacer technique, follow-up in 1–2 weeks.'];
+CASES.asthma.req=[['PRAM score',/PRAM/],['SpO₂',/SpO/],['Work of breathing / air entry',/retraction|air entry|wheeze/i],['Salbutamol dose',/salbutamol[^\n]{0,40}(puff|mg)/i],['Ipratropium',/ipratropium/i],['Systemic steroid',/dexamethasone|prednis/i],['Reassessment after treatment',/reassess|after (treatment|steroid)|4 h/i],['ICS controller',/ICS|inhaled corticosteroid|controller/i],['Action plan',/action plan/i],['Follow-up',/follow-up|follow up/i]];
+
+CASES.bronch.alerts=h=>{const r=[],x=h.res(/SpO₂ RA|status/).pop();
+ if(h.v.spo2<90&&!h.pend(/Low-Flow|High-Flow/))r.push(['red','SpO₂ persistently <90%: start low-flow oxygen to keep SpO₂ ≥90%.',/Low-Flow/]);
+ if(/apnea/i.test(h.v.wob))r.push(['red','Apnea documented: continuous cardiorespiratory monitoring; assess for escalation/PICU.',/PICU|Pulse Oximetry/]);
+ S.orders.filter(o=>o.status!=='Discontinued'&&/salbutamol|ventolin|epinephrine|racemic|dexamethasone|prednis|steroid|amoxicillin|ceftriaxone|antibiotic|chest physio|hypertonic/i.test(o.name)).forEach(o=>r.push(['amber','Not recommended routinely in bronchiolitis (CPS): '+o.name+'. Document a specific indication or discontinue.',/./]));
+ if(h.pend(/Chest X-ray/))r.push(['amber','CXR not routine in typical bronchiolitis: order only for an atypical or severe course.',/Chest X-ray/]);
+ if(h.pend(/Viral PCR/))r.push(['tip','Viral testing does not change management: order only for cohorting/infection control.',/Viral PCR/]);
+ if(h.res(/intake/i).some(y=>/(\d+)%/.test(y.val)&&parseInt(/(\d+)%/.exec(y.val)[1])<50)&&!h.pend(/NG Feeds|IV Isotonic/))r.push(['amber','Oral intake <50%: start NG feeds (or IV isotonic fluids) at maintenance.',/NG Feeds|IV Isotonic/]);
+ if(x&&/9[0-9]%/.test(x.val)&&/RA/.test(x.test+x.val)&&h.on(/Low-Flow/))r.push(['tip','SpO₂ ≥90% in room air: wean oxygen and switch to intermittent oximetry.',/Low-Flow|Pulse Oximetry/]);
+ if(h.pend(/High-Flow/))r.push(['tip','On HFNC: reassess at 60–90 min; rising FiO₂/flow or worsening gas means PICU consult.',/High-Flow|PICU/]);
+ return r};
+CASES.bronch.tips=['Diagnosis is clinical; labs, CXR and viral tests are generally unhelpful.','Oxygen only if SpO₂ persistently <90%; transient dips are common and benign.','Use intermittent oximetry once the infant is off oxygen.','Gentle nasal suction before feeds; NG (or IV isotonic) fluids if intake is inadequate.','Avoid salbutamol, epinephrine, corticosteroids, antibiotics and chest physiotherapy routinely.','HFNC 1–2 L/kg/min for moderate–severe distress per local protocol.','Discharge: SpO₂ ≥90% in RA, adequate intake, improving work of breathing, caregivers confident.'];
+CASES.bronch.req=[['Day of illness',/day \d|day of illness|day \w+ of/i],['Risk factors (prematurity, CHD, CLD)',/premat|CHD|chronic lung|high-risk|not high-risk/i],['SpO₂ (awake, RA/O₂)',/SpO/],['Work of breathing',/retraction|work of breathing|WOB/i],['Apnea',/apnea|apnoea/i],['Hydration / intake',/intake|wet diaper|hydration|feeding/i],['Oxygen plan',/oxygen|O₂|O2/i],['Stewardship (no routine meds/CXR)',/salbutamol|bronchodilator|no CXR|stewardship/i],['Discharge criteria',/discharge/i]];
+
+CASES.uti.alerts=h=>{const r=[],ab=/^Cephalexin|^Amoxicillin|^Trimethoprim|^Cefixime|^Gentamicin|^Ceftriaxone|Nitrofurantoin/;
+ if(h.pend(ab)&&!h.pend(/Urine Culture/))r.push(['red','Antibiotic ordered without a urine culture: obtain a catheter (or clean-catch) culture BEFORE the first dose.',/Urine Culture|Cephalexin/]);
+ if(S.orders.some(o=>/Urine Culture/.test(o.name)&&/bag/i.test(o.details)))r.push(['red','Bag specimen for culture is unreliable: use catheter, clean-catch or SPA.',/Urine Culture/]);
+ if(S.orders.some(o=>/nitrofurantoin/i.test(o.name)&&o.status!=='Discontinued'))r.push(['red','Nitrofurantoin is for cystitis only: not adequate for febrile UTI/pyelonephritis.',/./]);
+ const sus=h.res(/Susceptibility/)[0];if(sus){if(h.pend(/^Cephalexin/)&&/Cephalexin S/.test(sus.val))r.push(['tip','E. coli susceptible to cephalexin: continue; no change needed. Total 7–10 days.']);if(h.pend(/^Cephalexin/)&&/Cephalexin R/.test(sus.val))r.push(['red','Organism RESISTANT to cephalexin: switch to a susceptible oral agent.',/Amoxicillin|Trimethoprim|Cefixime/]);if(h.pend(/^Cefixime/)&&/Cephalexin S|TMP-SMX S/.test(sus.val))r.push(['amber','Cefixime is reserved: narrow to cephalexin or TMP-SMX per susceptibility.',/Cefixime/])}
+ const g=h.gv(ab)[0];if(g&&h.v.temp>=38&&Date.now()-g.gt>48*36e5)r.push(['amber','Still febrile >48 h on therapy: reassess, check susceptibility, urgent renal/bladder ultrasound.',/Ultrasound/]);
+ if(!h.pend(/Ultrasound/))r.push(['amber','First febrile UTI <24 months: renal and bladder ultrasound within 6 weeks.',/Ultrasound/]);
+ if(h.pend(/VCUG/)&&!h.res(/US/).some(x=>/hydronephrosis|abnormal|scar/i.test(x.val)&&!/no hydronephrosis/i.test(x.val)))r.push(['amber','VCUG only if ultrasound is abnormal or for recurrent febrile UTI: reconsider.',/VCUG/]);
+ if(h.on(/^Gentamicin/)&&g&&Date.now()-g.gt>48*36e5)r.push(['amber','Aminoglycoside >48 h: check level and creatinine.']);
+ if(h.pend(/CBC|Blood Culture/)&&h.v.hr<160)r.push(['tip','Well-appearing child: blood culture and CBC/CRP are not routine in febrile UTI.',/CBC|Blood Culture/]);
+ return r};
+CASES.uti.tips=['Collect a reliable specimen (catheter if not toilet trained) BEFORE antibiotics; bag urine is for urinalysis only.','Diagnosis needs pyuria (or LE + nitrite) PLUS significant growth: catheter ≥5×10⁷ CFU/L, clean-catch ≥10⁸ CFU/L.','First-line oral: cephalexin 100 mg/kg/day ÷ QID (febrile); 50 mg/kg/day for cystitis.','Duration: febrile UTI 7–10 days; cystitis 3–5 days. No end-of-treatment culture.','IV only if systemically ill, vomiting or complicated; switch to oral at 48–72 h.','RBUS within 6 weeks for first febrile UTI <24 months; VCUG only if US abnormal.','Follow cultures to de-escalate or stop; document baseline creatinine in pyelonephritis.'];
+CASES.uti.req=[['Specimen method',/catheter|clean-catch|midstream|suprapubic|SPA/i],['Urinalysis result',/urinalysis|LE |leukocyte|nitrite|pyuria/i],['Culture result / threshold',/culture|CFU/i],['Antibiotic with dose',/(cephalexin|amoxicillin|trimethoprim|cefixime|gentamicin|ceftriaxone)[^\n]{0,40}\d+\s?mg/i],['Duration',/\d+\s?(–|-|to)\s?\d+\s?days|\d+ days/i],['Fever course',/febrile|afebrile|fever/i],['Renal/bladder ultrasound',/ultrasound|RBUS|US/],['Return precautions / follow-up',/return|follow-up|follow up/i]];
+
 /* ===================== utilities ===================== */
 const LS='pcsim_peds_multi_v3';
 const $=id=>document.getElementById(id);
@@ -555,6 +634,7 @@ function signAll(){const pend=S.orders.filter(o=>o.status==='Pending'),errs=[];
  if(S.pt.allergy==='Not reviewed')errs.push('Allergies not reviewed (banner).');
  pend.filter(o=>o.med&&!o.verified).forEach(o=>errs.push('Medication not verified: '+o.name));
  if(errs.length){alert('Cannot sign:\n• '+errs.join('\n• '));return}
+ const crit=alerts().filter(x=>x.lvl==='red');if(crit.length&&!(window._ack&&Date.now()-window._ack<8000)){dlg('🔴 Clinical alert before signing',alertList(crit)+`<div class="fld"><label>Override reason (required to sign anyway)</label><input id="ackr" style="width:100%" placeholder="e.g. culture already drawn, documented in note"></div>`,`<button onclick="closeDlg();go('alerts')">Review alerts</button><button class="stat" onclick="if(!$('ackr').value.trim()){toast('Enter an override reason');return}log('Alert override: '+$('ackr').value.trim());window._ack=Date.now();closeDlg();signAll()">Override &amp; sign</button>`);return}
  if(!confirm('Sign '+pend.length+' order(s)? Simulation only.'))return;const t=Date.now();
  pend.forEach(o=>{o.status='Ordered';o.signed=t;log('Signed: '+o.name);if(o.med)scheduleMar(o,t)});save();render();toast('Orders signed (simulation). Medications posted to MAR.')}
 function sched(f){f=String(f||'');if(/prn/i.test(f))return {prn:1};let m=/q(\d+)\s*min\D*(\d+)/i.exec(f);if(m)return {int:+m[1]*60e3,n:+m[2]};m=/q(\d+)h/i.exec(f);if(m)return {int:+m[1]*36e5,n:Math.ceil(48/+m[1])};return {int:0,n:1}}
@@ -684,7 +764,7 @@ function turnRender(){const it=W.items[W.i],o=it.o,m=o.med,N=W.items.length,dup=
  ${W.dx?`<div class="muted">Diagnosis / problem: <b>${esc(W.dx)}</b></div>`:''}
  <h3 style="margin:6px 0;color:#13385c">${esc(o.name)} <span class="tag">${esc(o.cat)}</span> ${o.priority==='STAT'?'<span class="tag t-stat">STAT</span>':''}</h3>
  <div class="muted">PowerPlan: ${esc(o.plan)}</div>
- ${dup?`<div class="warnbox">This order is already on the profile (${esc(orderStatus(o.name))}). Skip it unless you want a duplicate.</div>`:''}
+ ${alerts().filter(x=>x.re&&x.re.test(o.name)).map(x=>`<div class="${LV[x.lvl][1]}">${LV[x.lvl][0]} ${esc(x.msg)}</div>`).join('')}${dup?`<div class="warnbox">This order is already on the profile (${esc(orderStatus(o.name))}). Skip it unless you want a duplicate.</div>`:''}
  <div class="fld" style="margin-top:6px"><label>Order details / special instructions</label><textarea id="tw_d">${esc(o.details)}</textarea></div>
  <div class="row"><div class="fld"><label>Priority</label><select id="tw_p">${['Routine','Urgent','STAT','Timed'].map(x=>`<option ${x===o.priority?'selected':''}>${x}</option>`).join('')}</select></div><div class="fld"><label>Start / collect</label><input id="tw_s" value="${esc(o.start)}"></div>
  <div class="fld"><label>Diagnosis link</label><select id="tw_dx"><option value="">(none)</option>${S.problems.map(p=>`<option ${p===(o.dx||'')?'selected':''}>${esc(p)}</option>`).join('')}</select></div></div>
@@ -761,8 +841,8 @@ function vNav(){if(S.focus&&!S.problems.includes(S.focus))S.focus='';const st=NA
  const how=sec('How to order this in PowerChart',`<ol style="margin:0 0 0 18px;padding:0;line-height:1.55">${st.how.map(x=>`<li>${x}</li>`).join('')}</ol><p class="muted" style="margin-top:6px">Typical PowerChart workflow; your site's build and order names may differ.</p>`);
  let right='';
  if(st.cats){const n=navComps(st);
-  right=sec('Step '+(si+1)+': '+esc(st.t)+' · '+esc(CUR().title),n.length?`<div class="row noprint" style="margin-bottom:6px"><button class="sm" onclick="navAll(true)">Select all</button><button class="sm" onclick="navAll(false)">Clear</button><span class="muted">Ticked = pathway default not yet ordered</span></div><div class="tw"><table><tr><th></th><th>Order</th><th>Details</th><th>On profile</th></tr>${n.map((x,k)=>{const s=orderStatus(x.c.name);return `<tr><td><input type="checkbox" class="nx" value="${k}" ${x.c.def&&!s?'checked':''}></td><td><b>${esc(x.c.name)}</b> ${x.c.pri==='STAT'?'<span class="tag t-stat">STAT</span>':''}<br><span class="muted">${esc(x.c.cat)} · ${esc(x.p.name)}</span>${autoDx(x.c.name)?`<br><span class="tag">Dx: ${esc(autoDx(x.c.name))}</span>`:''}</td><td>${esc(fill(x.c.details))}${medPrev(x.c)}${x.c.note?`<div class="cx">${esc(x.c.note)}</div>`:''}</td><td>${s?stTag(s):'<span class="muted">—</span>'}</td></tr>`}).join('')}</table></div>
-  <div class="row" style="margin-top:8px"><button class="pri" onclick="navTurn()">▶ Enter selected one at a time</button><button onclick="navQuick()">＋ Add selected without review</button></div>`:'<p class="muted">No orders of this type in this case. Go to the next step.</p>')}
+  right=sec('Step '+(si+1)+': '+esc(st.t)+' · '+esc(CUR().title),(()=>{const al=alerts().filter(x=>x.re&&n.some(y=>x.re.test(y.c.name)));return al.length?al.map(x=>`<div class="${LV[x.lvl][1]}">${LV[x.lvl][0]} ${esc(x.msg)}</div>`).join(''):''})()+(n.length?`<div class="row noprint" style="margin-bottom:6px"><button class="sm" onclick="navAll(true)">Select all</button><button class="sm" onclick="navAll(false)">Clear</button><span class="muted">Ticked = pathway default not yet ordered</span></div><div class="tw"><table><tr><th></th><th>Order</th><th>Details</th><th>On profile</th></tr>${n.map((x,k)=>{const s=orderStatus(x.c.name);return `<tr><td><input type="checkbox" class="nx" value="${k}" ${x.c.def&&!s?'checked':''}></td><td><b>${esc(x.c.name)}</b> ${x.c.pri==='STAT'?'<span class="tag t-stat">STAT</span>':''}<br><span class="muted">${esc(x.c.cat)} · ${esc(x.p.name)}</span>${autoDx(x.c.name)?`<br><span class="tag">Dx: ${esc(autoDx(x.c.name))}</span>`:''}</td><td>${esc(fill(x.c.details))}${medPrev(x.c)}${x.c.note?`<div class="cx">${esc(x.c.note)}</div>`:''}</td><td>${s?stTag(s):'<span class="muted">—</span>'}</td></tr>`}).join('')}</table></div>
+  <div class="row" style="margin-top:8px"><button class="pri" onclick="navTurn()">▶ Enter selected one at a time</button><button onclick="navQuick()">＋ Add selected without review</button></div>`:'<p class="muted">No orders of this type in this case. Go to the next step.</p>'))}
  else if(st.k==='sign'){const p=S.orders.filter(o=>o.status==='Pending');right=sec('Step 7: Review & Sign',`${S.pt.allergy==='Not reviewed'?'<div class="errbox">Allergies not reviewed: update the banner.</div>':''}`+orderRows(p,'sign')+`<div class="row" style="margin-top:8px"><button class="pri" onclick="startPendingTurn()" ${p.length?'':'disabled'}>▶ Review each order one at a time</button><button class="ok" onclick="signAll()" ${p.length?'':'disabled'}>✔ Sign (${p.length})</button></div>`)}
  else{right=sec('Step 8: Final report (documentation)',`<p class="muted"><button class="sm pri" onclick="go('docs')">⟳ Reformat note</button> <button class="sm pri" onclick="go('print')">🖨 Print tab</button> Built from the chart: patient, HPI, problems, every order grouped by navigator step (with doses and Dx links), MAR, results and outstanding items. Edit before signing.</p><textarea id="navrep" style="min-height:55vh;font:12px Consolas,monospace">${esc(navReport())}</textarea>`,`<button class="sm" onclick="$('navrep').value=navReport()">↻ Regenerate</button><button class="sm" onclick="copyTxt($('navrep').value)">Copy</button><button class="sm" onclick="dl('Navigator_report_'+DB.cur+'.txt',$('navrep').value,'text/plain')">.txt</button><button class="sm" onclick="mail('Navigator report: '+CUR().title,$('navrep').value)">Email</button><button class="sm" onclick="dlg('Print preview','<pre class=&quot;note&quot; style=&quot;max-height:none&quot;>'+esc($('navrep').value)+'</pre>');setTimeout(()=>window.print(),200)">Print</button><button class="sm ok" onclick="navSign()">✔ Sign report</button>`)}
  const F=S.focus||'',tot=NAVSTEPS.filter(s=>s.cats).reduce((n,s)=>n+navComps(s).length,0);
@@ -832,14 +912,14 @@ function rfPanel(){const nb=!!S.pt.birth,f=S.rfFmt||(nb?'newborn':'pedadm');
  <div class="row"><select id="rf_fmt">${Object.entries(RF).map(([k,v])=>`<option value="${k}" ${k===f?'selected':''}>${esc(v.name)}${k==='newborn'&&!nb?' (newborn form; this patient is not a newborn)':''}</option>`).join('')}</select>
  <label class="ck"><input type="checkbox" id="rf_ex" checked> Append summary from full chart (problems, results, meds, orders, plan)</label><button class="pri" onclick="rfBuild()">⟳ Reformat from full chart</button></div>
  ${S.rfText?`<textarea id="rf_txt" style="min-height:60vh;font:12px Consolas,monospace;margin-top:8px" onchange="S.rfText=this.value;save()">${esc(S.rfText)}</textarea>
- <div class="row" style="margin-top:6px"><button class="sm" onclick="copyTxt($('rf_txt').value)">Copy</button><button class="sm" onclick="dl((RF[S.rfFmt].name).replace(/\\W+/g,'_')+'.txt',$('rf_txt').value,'text/plain')">.txt</button><button class="sm" onclick="mail(RF[S.rfFmt].name,$('rf_txt').value)">Email</button><button class="sm" onclick="rfPrint()">Print</button><button class="sm ok" onclick="rfSign()">✔ Sign note</button></div>`:''}`)}
+ <div class="row" style="margin-top:6px"><button class="sm" onclick="copyTxt($('rf_txt').value)">Copy</button><button class="sm" onclick="dl((RF[S.rfFmt].name).replace(/\\W+/g,'_')+'.txt',$('rf_txt').value,'text/plain')">.txt</button><button class="sm" onclick="mail(RF[S.rfFmt].name,$('rf_txt').value)">Email</button><button class="sm" onclick="rfPrint()">Print</button><button class="sm pri" onclick="S.rfText=$('rf_txt').value;CR.src='rf';go('correct');crRun()">✨ Correct</button><button class="sm ok" onclick="rfSign()">✔ Sign note</button></div>`:''}`)}
 
 
 /* ===================== 4-tab shell: Pathway · Orders · Document · Print ===================== */
 const TABS=[
  ['path','1 · Pathway','Choose pathway & problem',[['pathway','Pathway & problems'],['cases','Case library'],['refs','Guideline']]],
- ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results']]],
- ['doc','3 · Document','Chart & write notes',[['docs','Notes & reformat'],['iview','Vitals & I&O'],['discharge','Discharge']]],
+ ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['alerts','Alerts & CPS tips']]],
+ ['doc','3 · Document','Chart & write notes',[['docs','Notes & reformat'],['correct','✨ Clinical corrector'],['iview','Vitals & I&O'],['discharge','Discharge']]],
  ['print','4 · Print','Print, email, export',[['print','Print & export'],['help','Help']]]];
 const ALIAS={problems:'pathway',provider:'pathway'};
 function tabOf(v){return (TABS.find(t=>t[3].some(s=>s[0]===v))||TABS[0])}
@@ -859,6 +939,86 @@ function vPrint(){const docs=prDocs();if(!docs.some(d=>d[0]===prDoc))prDoc='repo
  return `<div class="split" style="grid-template-columns:minmax(240px,1fr) 2.4fr"><div>`+sec('Choose document',docs.map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===prDoc?'pri':''}" onclick="prDoc='${k}';render()">${esc(t)}</button>`).join('')+`<p class="muted">To build a structured note (e.g. Newborn Admission/Discharge), use Document → Notes & reformat first.</p>`)+
  sec('Data',`<div class="row"><button onclick="emailSummary()">✉ Email summary</button><button onclick="exportCase()">⬇ Export (.json)</button><button onclick="$('imp').click()">⬆ Import</button><button onclick="resetCase()">↺ Reset this case</button></div><p class="muted">Progress saves automatically in this browser.</p>`)+`</div><div>`+
  sec('Preview',`<textarea id="pr_txt" style="min-height:62vh;font:12px Consolas,monospace">${esc(prText(prDoc))}</textarea>`,`<button class="pri" onclick="printText($('pr_txt').value)">🖨 Print</button><button class="sm" onclick="copyTxt($('pr_txt').value)">Copy</button><button class="sm" onclick="dl('Peds_Navigator_'+prDoc.replace(/\\W+/g,'_')+'.txt',$('pr_txt').value,'text/plain')">.txt</button><button class="sm" onclick="mail('Peds Navigator document',$('pr_txt').value)">Email</button>${prDoc==='report'?'<button class="sm ok" onclick="S.signed.unshift({id:uid(),tpl:\'Final report: orders & documentation\',t:Date.now(),text:$(\'pr_txt\').value});save();render();toast(\'Final report signed (simulation)\')">✔ Sign report</button>':''}`)+`</div></div>`}
+
+
+/* ===================== clinical alerts (CDS-style) ===================== */
+function lastVit(){const v=S.vitals[S.vitals.length-1]||{};const n=k=>{const x=parseFloat(v[k]);return isNaN(x)?NaN:x};return {temp:n('temp'),hr:n('hr'),rr:n('rr'),spo2:n('spo2'),glu:n('glu'),wob:String(v.wob||'')}}
+function H(){return {pend:re=>S.orders.some(o=>re.test(o.name)&&o.status!=='Discontinued'),on:re=>S.orders.some(o=>re.test(o.name)&&(o.status==='Ordered'||o.status==='Completed')),
+ gv:re=>S.mar.filter(m=>m.status==='Given'&&re.test(m.name)),res:re=>S.results.filter(r=>re.test(r.test)),v:lastVit(),
+ firstSigned:re=>{const s=S.orders.filter(o=>re.test(o.name)&&o.signed).map(o=>o.signed);return s.length?Math.min(...s):0},
+ ageH:()=>S.pt.birth?(Date.now()-new Date(S.pt.birth))/36e5:999,arrival:S.vitals.length?Math.min(...S.vitals.map(v=>v.t)):Date.now()}}
+function alerts(){const h=H(),R=CUR().vr,v=h.v,out=[],add=(l,m,re)=>{if(!out.some(x=>x.msg===m))out.push({lvl:l,msg:m,re:re||null})};
+ if(S.pt.allergy==='Not reviewed')add('amber','Allergies not reviewed: review before signing medication orders.');
+ S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).forEach(m=>add('red','Overdue medication: '+m.name+' '+m.dose+' (due '+fmtT(m.due)+').'));
+ const unv=S.orders.filter(o=>o.status==='Pending'&&o.med&&!o.verified);if(unv.length)add('amber',unv.length+' pending medication(s) not verified: '+unv.map(o=>o.name).join(', ')+'.');
+ if(v.spo2<R.spo2[0])add('red','SpO₂ '+v.spo2+'% is below target (≥'+R.spo2[0]+'%).');
+ if(v.temp<R.temp[0])add(v.temp<36?'red':'amber','Temperature '+v.temp+' °C is low (target '+R.temp.join('–')+' °C).');
+ if(v.temp>R.temp[1])add('amber','Temperature '+v.temp+' °C is high.');
+ if(v.hr>R.hr[1]||v.hr<R.hr[0])add(v.hr<60?'red':'amber','HR '+v.hr+'/min outside the age range ('+R.hr.join('–')+').');
+ if(v.rr>R.rr[1])add('amber','RR '+v.rr+'/min is above the age range ('+R.rr.join('–')+').');
+ const gl=[v.glu,...h.res(/Glucose/).map(r=>parseFloat(r.val))].filter(x=>!isNaN(x));if(S.pt.birth&&gl.length&&gl[gl.length-1]<2.6)add('red','Glucose '+gl[gl.length-1]+' mmol/L <2.6: treat per newborn hypoglycemia protocol and recheck.');
+ (CUR().alerts?CUR().alerts(h):[]).forEach(([l,m,re])=>add(l,m,re));
+ const p=S.orders.filter(o=>o.status==='Pending').length;if(p)add('tip',p+' order(s) waiting in Orders for Signature.');
+ const o={red:0,amber:1,tip:2};return out.sort((x,y)=>o[x.lvl]-o[y.lvl])}
+const LV={red:['🔴','errbox','Critical'],amber:['🟠','warnbox','Warning'],tip:['💡','tipbox','Tip']};
+function alertList(arr){return arr.length?arr.map(a=>`<div class="${LV[a.lvl][1]}"><b>${LV[a.lvl][0]} ${LV[a.lvl][2]}:</b> ${esc(a.msg)}</div>`).join(''):'<p class="muted">No active alerts.</p>'}
+function alertBar(){const A=alerts(),r=A.filter(a=>a.lvl==='red'),m=A.filter(a=>a.lvl==='amber'),t=A.filter(a=>a.lvl==='tip');if(!A.length)return '';
+ return `<div class="abar ${r.length?'r':m.length?'a':''}" onclick="go('alerts')" title="Open Alerts & tips">${r.length?`<b>🔴 ${r.length} critical</b>`:''}${m.length?`<b>🟠 ${m.length} warning${m.length>1?'s':''}</b>`:''}${t.length?`<span>💡 ${t.length}</span>`:''}<span class="abm">${esc((r[0]||m[0]||t[0]).msg)}</span><u>View all ▸</u></div>`}
+function vAlerts(){const A=alerts(),c=CUR();
+ return `<div class="grid2"><div>`+sec('Active clinical alerts: '+esc(c.title),alertList(A)+`<p class="muted">Alerts update live from orders, MAR, results and vitals. Critical alerts must be acknowledged with a reason before signing.</p>`)+`</div><div>`+
+ sec('CPS / guideline tips for this pathway',`<ol style="margin:0 0 0 18px;padding:0;line-height:1.6">${(c.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="muted">Source: ${esc(GUIDES[c.guide].t)}. <a href="${GUIDES[c.guide].url}" target="_blank" rel="noopener">Open guideline</a></p>`)+`</div></div>`}
+function orderAlerts(name){return alerts().filter(a=>a.re&&a.re.test(name)&&a.lvl!=='tip'||(a.re&&a.re.test(name)&&a.lvl==='tip'))}
+
+/* ===================== clinical corrector ===================== */
+const FIX=[
+ [/\r\n?/g,'\n',null],[/[ \t]+$/gm,'',null],[/\n{3,}/g,'\n\n',null],[/(\S) {2,}(?=\S)/g,'$1 ',null],[/ +([,;])/g,'$1','Space before punctuation removed'],
+ [/^[ \t]*(?:\*|•|·|o|–|-)[ \t]+/gm,'- ','Bullets standardized'],
+ [/(\d+(?:\.\d+)?)\s?cc\b/gi,'$1 mL','"cc" → mL (ISMP)'],[/\bmls?\b/g,'mL','"ml" → mL'],[/\bML\b(?=\s|$)/g,'mL','"ML" → mL'],
+ [/\b(\d+(?:\.\d+)?)\s?[uU]\b(?![\w/])/g,'$1 units','"U/u" → units (ISMP do-not-use)'],[/\bIU\b/g,'units','"IU" → units (ISMP)'],
+ [/\b[qQ]\.?[dD]\.?(?=\s|$|,|\.)/g,'daily','"QD" → daily (ISMP)'],[/\b[qQ]\.?[oO]\.?[dD]\.?\b/g,'every other day','"QOD" → every other day (ISMP)'],
+ [/\bug\b/g,'mcg','"ug" → mcg'],[/µg/g,'mcg','"µg" → mcg (ISMP)'],
+ [/\b(\d+)\.0(?=\s?(mg|mL|mcg|g|kg|units|puffs)\b)/g,'$1','Trailing zero removed (ISMP)'],
+ [/(^|[\s(=])\.(\d)/gm,'$10.$2','Leading zero added (ISMP)'],
+ [/\b(\d+(?:\.\d+)?)(mg|mcg|mL|kg|mmol|units)\b/g,'$1 $2','Space between number and unit'],
+ [/\bMgSO4\b|\bMSO4\b/g,'magnesium sulfate','"MgSO4/MSO4" spelled out (ISMP)'],
+ [/\bSpO2\b|\bspo2\b|\bSPO2\b|\bO2 sats?\b/g,'SpO₂','SpO₂ standardized'],
+ [/(\d)\s?(?:deg(?:rees)?\s?C|degC|º\s?C|°c)\b/gi,'$1 °C','Temperature unit standardized'],
+ [/\bhr(?=\s?\d)/gi,'HR','HR capitalized'],[/\brr(?=\s?\d)/gi,'RR','RR capitalized'],
+ [/\bpt\b/g,'patient','"pt" expanded'],[/\bc\/o\b/gi,'complains of','"c/o" expanded'],[/\bs\/p\b/gi,'status post','"s/p" expanded'],
+ [/\bw\/o\b/gi,'without','"w/o" expanded'],[/\bw\/(?=\s)/gi,'with','"w/" expanded'],[/\bSOB\b/g,'shortness of breath','"SOB" expanded'],
+ [/\bNAD\b/g,'no acute distress','"NAD" expanded'],[/\bWNL\b/g,'within normal limits','"WNL" expanded'],[/\bAbx\b|\babx\b/g,'antibiotics','"abx" expanded'],
+ [/\bx\s?(\d+)\s?(d|days)\b/gi,'×$1 days','Duration standardized']];
+function correctText(t){let txt=String(t||'');const ch={};
+ FIX.forEach(([re,rep,lab])=>{const m=txt.match(re);if(m&&m.length){txt=txt.replace(re,rep);if(lab)ch[lab]=(ch[lab]||0)+m.length}});
+ txt=txt.replace(/^([A-Za-z][A-Za-z &/()'’,\-]{2,45}):[ \t]*$/gm,(m0,h)=>{if(h===h.toUpperCase())return m0;ch['Section headings formatted']=(ch['Section headings formatted']||0)+1;return h.toUpperCase()+':'});
+ txt=txt.replace(/(^- |^|[.!?]\s+)([a-z])(?![A-Z])/gm,(m0,p,c)=>{ch['Sentence capitalization']=(ch['Sentence capitalization']||0)+1;return p+c.toUpperCase()});
+ txt=txt.trim()+'\n';
+ const flags=[];const blanks=(txt.match(/__+|\[not documented\]|\[Document[^\]]*\]/g)||[]).length;if(blanks)flags.push(['amber',blanks+' blank field(s) still to complete ("__" or [not documented]).']);
+ if(/_Normal|_Yes|_No\b|_SGA|_LGA/.test(txt))flags.push(['amber','Form check-boxes ("_Normal", "_Yes") not yet answered: mark with X or describe.']);
+ if(/\bnormal\b/i.test(txt)&&/\bassume|template\b/i.test(txt))flags.push(['tip','Only document findings you assessed: remove template text.']);
+ const req=(CUR().req||[]).map(([lab,re])=>[lab,re.test(txt)]);
+ const miss=req.filter(x=>!x[1]).map(x=>x[0]);
+ if(/mg\/kg/.test(txt)===false&&/\b(ampicillin|gentamicin|cephalexin|dexamethasone|salbutamol|epinephrine|ceftriaxone)\b/i.test(txt))flags.push(['tip','Medication mentioned without mg/kg basis: add weight-based dose and dosing weight.']);
+ if(/\bbag\b/i.test(txt)&&/culture/i.test(txt))flags.push(['red','Bag urine mentioned with culture: cultures need catheter, clean-catch or SPA specimens.']);
+ alerts().filter(a=>a.lvl==='red').forEach(a=>flags.push(['red','Chart alert not addressed in note: '+a.msg]));
+ return {text:txt,changes:Object.entries(ch),req,miss,flags}}
+let CR={src:'draft',out:null,paste:''};
+function crSource(){if(CR.src==='draft')return noteText(docTpl);if(CR.src==='rf')return S.rfText||'';return CR.paste||''}
+function crRun(){if(CR.src==='paste')CR.paste=$('cr_in').value;const src=crSource();if(!src.trim()){toast('Nothing to correct: choose a source or paste a note.');return}CR.out=correctText(src);log('Clinical corrector run ('+CR.src+')');render()}
+function crApply(){if(!CR.out)return;const t=$('cr_out').value;
+ if(CR.src==='draft'){const d=draft(docTpl);TPL()[docTpl].f.forEach(([k])=>{d[k]=correctText(d[k]).text.trim()});toast('Corrections applied to each field of '+TPL()[docTpl].name)}
+ else if(CR.src==='rf'){S.rfText=t;toast('Corrections applied to the reformatted note')}
+ else{CR.paste=t;toast('Corrected text kept here: copy or print it')}save();render()}
+function crToPrint(){S.signed.unshift({id:uid(),tpl:'Corrected note ('+(CR.src==='draft'?TPL()[docTpl].name:CR.src==='rf'?RF[S.rfFmt||'newborn'].name:'pasted')+')',t:Date.now(),text:$('cr_out').value});save();prDoc='n:'+S.signed[0].id;go('print');toast('Signed and opened in Print')}
+function vCorrect(){const T=TPL(),o=CR.out;
+ const srcSel=`<div class="row"><label class="muted" style="font-weight:700">Source</label><select onchange="CR.src=this.value;CR.out=null;render()"><option value="draft" ${CR.src==='draft'?'selected':''}>Note draft: ${esc(T[docTpl]?T[docTpl].name:'')}</option><option value="rf" ${CR.src==='rf'?'selected':''} ${S.rfText?'':'disabled'}>Reformatted note${S.rfText?'':' (build one first)'}</option><option value="paste" ${CR.src==='paste'?'selected':''}>Paste my own charting</option></select>${CR.src==='draft'?`<select onchange="docTpl=this.value;CR.out=null;render()">${Object.entries(T).map(([k,t])=>`<option value="${k}" ${k===docTpl?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}<button class="pri" onclick="crRun()">✨ Correct &amp; check</button></div>
+ ${CR.src==='paste'?`<textarea id="cr_in" style="min-height:22vh;margin-top:8px;font:12px Consolas,monospace" placeholder="Paste charting here (synthetic/training text only)">${esc(CR.paste)}</textarea>`:''}`;
+ let res='';if(o){const ok=o.req.filter(x=>x[1]).length;
+  res=`<div class="split" style="grid-template-columns:2fr minmax(260px,1fr);margin-top:10px"><div>`+sec('Corrected note (editable)',`<textarea id="cr_out" style="min-height:58vh;font:12px Consolas,monospace">${esc(o.text)}</textarea>`,`<button class="sm ok" onclick="crApply()">Apply to source</button><button class="sm" onclick="copyTxt($('cr_out').value)">Copy</button><button class="sm pri" onclick="crToPrint()">✔ Sign &amp; print</button>`)+`</div><div>`+
+  sec('Pathway completeness: '+ok+'/'+o.req.length,`<div class="meter"><i style="width:${o.req.length?Math.round(ok/o.req.length*100):0}%"></i></div>`+o.req.map(([l,v])=>`<div class="chk">${v?'✅':'⬜'} ${esc(l)}</div>`).join(''))+
+  sec('Flags ('+o.flags.length+')',o.flags.length?o.flags.map(([l,m])=>`<div class="${LV[l][1]}">${LV[l][0]} ${esc(m)}</div>`).join(''):'<p class="muted">No flags.</p>')+
+  sec('Formatting changes ('+o.changes.reduce((s,c)=>s+c[1],0)+')',o.changes.length?o.changes.map(([l,n])=>`<div>• ${esc(l)} <span class="muted">×${n}</span></div>`).join(''):'<p class="muted">No formatting changes needed.</p>')+`</div></div>`}
+ return sec('Clinical corrector: format, safety and completeness check',`<p class="muted">Fixes layout (headings, bullets, spacing, capitals), ISMP do-not-use abbreviations and units (U → units, QD → daily, cc → mL, trailing/leading zeros, µg → mcg), expands shorthand, then checks the note against what this CPS pathway expects and against live chart alerts. Rule-based and offline: review every change.</p>`+srcSel)+res}
 
 /* ===================== render ===================== */
 const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
@@ -910,7 +1070,7 @@ function vDocs(){const T=TPL();if(!T[docTpl])docTpl='hp';const d=draft(docTpl);
  return rfPanel()+`<div class="split"><div>`+sec('Note types',Object.entries(T).map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===docTpl?'pri':''}" onclick="docTpl='${k}';render()">${esc(t.name)}</button>`).join(''))+
  sec('Signed notes',S.signed.map(n=>`<div><a href="#" onclick="viewNote('${n.id}');return false">${esc(n.tpl)}</a><br><span class="muted">${fmt(n.t)}</span></div>`).join('<hr>')||'<span class="muted">None</span>')+`</div><div>`+
  sec(esc(T[docTpl].name),T[docTpl].f.map(([k],i)=>`<div class="fld"><label>${esc(k)} <button class="sm noprint" title="Refresh from chart" onclick="refreshField('${docTpl}',${i})">↻ from chart</button></label><textarea style="min-height:${/Plan|exam|HPI|Results|Investigations|course|Decision|timeline|trend/i.test(k)?140:70}px" onchange="setField('${docTpl}',${i},this.value)">${esc(d[k])}</textarea></div>`).join(''),
- `<button class="sm" onclick="resetDraft(docTpl)">↺ Rebuild</button><button class="sm" onclick="previewNote()">Preview</button><button class="sm" onclick="copyTxt(noteText(docTpl))">Copy</button><button class="sm" onclick="dl(TPL()[docTpl].name.replace(/\\W+/g,'_')+'.txt',noteText(docTpl),'text/plain')">.txt</button><button class="sm" onclick="mail(TPL()[docTpl].name,noteText(docTpl))">Email</button><button class="sm ok" onclick="signNote(docTpl)">✔ Sign</button>`)+`</div></div>`}
+ `<button class="sm" onclick="resetDraft(docTpl)">↺ Rebuild</button><button class="sm" onclick="previewNote()">Preview</button><button class="sm" onclick="copyTxt(noteText(docTpl))">Copy</button><button class="sm" onclick="dl(TPL()[docTpl].name.replace(/\\W+/g,'_')+'.txt',noteText(docTpl),'text/plain')">.txt</button><button class="sm" onclick="mail(TPL()[docTpl].name,noteText(docTpl))">Email</button><button class="sm pri" onclick="CR.src='draft';CR.out=null;go('correct');crRun()">✨ Correct</button><button class="sm ok" onclick="signNote(docTpl)">✔ Sign</button>`)+`</div></div>`}
 function previewNote(){dlg('Preview',`<pre class="note">${esc(noteText(docTpl))}</pre>`)}
 function vProblems(){if(selProb>=S.problems.length)selProb=0;const txt=S.problems[selProb]||'',hit=txt?ordersForProblem(txt):[];
  const left=sec('Diagnoses & Problems',S.problems.map((p,i)=>`<div class="row" style="margin-bottom:4px"><button class="sm ${i===selProb?'pri':''}" onclick="selProb=${i};render()" title="Select to see orders">${i===selProb?'▶':'Select'}</button><input value="${esc(p)}" style="flex:1" onchange="S.problems[${i}]=this.value;save();render()"><button class="sm" title="Resolve/remove" onclick="S.problems.splice(${i},1);selProb=0;save();render()">✕</button></div>`).join('')+`<div class="row" style="margin-top:6px"><input id="np" placeholder="Add problem (e.g. dehydration, hypoglycemia)" style="flex:1"><button onclick="if($('np').value.trim()){S.problems.push($('np').value.trim());selProb=S.problems.length-1;save();render()}">Add</button></div><p class="muted">Select a problem to see its suggested orders. Free-text problems are matched to this case's order catalogue by keyword.</p>`);
@@ -929,8 +1089,8 @@ function render(){
  const T=tabOf(view),pend=S.orders.filter(o=>o.status==='Pending').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).length;
  $('tabs').innerHTML=TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
- const V={pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
- $('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
+ const V={alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
+ $('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
 /* ===================== run modes: offline file · web link · browser extension ===================== */
