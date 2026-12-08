@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pediatric Order-Entry Navigator — Training Simulator</title>
+<meta name="claude:search" content="Offline training simulator for pediatric order entry and documentation in a hospital EHR style. Pick a guideline case (neonatal resuscitation, newborn sepsis, asthma, bronchiolitis, febrile UTI), step through admission, lab, medication and feeding orders, sign them, chart a MAR and results, and produce structured notes. Dense clinical-software look with a patient banner, left menu and order tables. Synthetic patients only.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px "Segoe UI",Tahoma,Arial,sans-serif;background:#c9d3dd;color:#1d2b3a}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer;border:1px solid #9fb0c2;border-radius:3px;background:linear-gradient(#fff,#e6ecf2);padding:5px 10px;color:#13385c}
+button:hover{background:#dbe9f7}
+button.pri{background:linear-gradient(#2f7bc0,#1c5e99);color:#fff;border-color:#1c5e99}
+button.ok{background:linear-gradient(#3a9a5b,#25763f);color:#fff;border-color:#25763f}
+button.stat{background:linear-gradient(#d0463b,#a42a21);color:#fff;border-color:#a42a21;font-weight:600}
+button.sm{padding:2px 7px;font-size:12px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{border:1px solid #9fb0c2;border-radius:2px;padding:4px 6px;background:#fff;color:#1d2b3a}
+textarea{width:100%;min-height:70px;resize:vertical}
+.titlebar{background:#1f3d5c;color:#fff;padding:5px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.titlebar b{font-size:14px}
+.menubar{background:#eef1f4;border-bottom:1px solid #9fb0c2;padding:4px 6px;display:flex;gap:4px;flex-wrap:wrap}
+.menubar button{background:transparent;border-color:transparent;padding:4px 8px}
+.menubar button:hover{border-color:#9fb0c2;background:#fff}
+.menubar button.stat{background:linear-gradient(#d0463b,#a42a21);color:#fff;border-color:#a42a21}
+#toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:9}
+.simstrip{background:#fff3c4;color:#5a3d00;border-bottom:1px solid #d9bf6a;padding:4px 10px;font-size:12px}
+.banner{background:linear-gradient(#e7f0f9,#cfdeee);border-bottom:2px solid #7f9bb8;padding:6px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:3px 14px}
+.banner .nm{grid-column:1/-1;font-size:16px;font-weight:700;color:#0f3557;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.banner div span{color:#4b6178}
+.banner input,.banner select{padding:1px 4px;font-size:12px}
+.alg{color:#b3261e;font-weight:700}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:calc(100vh - 170px)}
+nav{background:#f4f6f8;border-right:1px solid #9fb0c2;padding:6px 0}
+nav .hd{font-weight:700;padding:4px 10px;color:#4b6178;font-size:11px;text-transform:uppercase}
+nav button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:7px 12px;color:#13385c}
+nav button:hover{background:#dbe9f7}
+nav button.on{background:#1c5e99;color:#fff}
+nav .cnt{float:right;background:#c0392b;color:#fff;border-radius:8px;padding:0 6px;font-size:11px}
+main{padding:10px;min-width:0;background:#fff}
+.sec{border:1px solid #b5c4d3;margin-bottom:10px}
+.sec>h2{margin:0;background:linear-gradient(#e3ecf5,#cbdaea);font-size:13px;padding:6px 8px;border-bottom:1px solid #b5c4d3;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sec>.bd{padding:8px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split{display:grid;grid-template-columns:280px minmax(0,1fr);gap:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #dde5ed;vertical-align:top}
+th{background:#e8eef4;position:sticky;top:0}
+tr:nth-child(even) td{background:#f8fafc}
+.tw{overflow:auto;max-height:70vh}
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;background:#e2ebf4;color:#244d72}
+.t-stat{background:#f8d7d4;color:#8a1f17;font-weight:700}
+.t-pend{background:#fff0b3;color:#6b5100}
+.t-ord{background:#d5f0dc;color:#1d6a35}
+.t-dc{background:#e3e3e3;color:#666;text-decoration:line-through}
+.t-done{background:#d9e6f7;color:#1c4f86}
+.H{color:#b3261e;font-weight:700}.L{color:#1f5fb3;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.tile{background:#eef4fa;border:1px solid #c6d6e6;padding:8px}
+.tile b{display:block;font-size:22px;color:#0f3557}
+.muted{color:#5b6f84;font-size:12px}
+.warnbox{background:#fff6dc;border:1px solid #e2c66b;padding:6px 8px;margin:6px 0;font-size:12px}
+.errbox{background:#fde8e6;border:1px solid #e0a39c;padding:6px 8px;margin:6px 0;font-size:12px}
+.plan{border:1px solid #c6d6e6;margin-bottom:6px;background:#fbfdff}
+.plan .ph{padding:6px 8px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.plan .ph b{color:#13385c}
+.comp{display:grid;grid-template-columns:22px 1fr;gap:4px;padding:5px 6px;border-top:1px solid #e3eaf1}
+.comp .cn{font-weight:600}
+.comp .cd{font-size:12px;color:#33475b}
+.comp .cx{font-size:11px;color:#7a5a00}
+.medcalc{font-size:12px;background:#eef7ee;border:1px solid #b9dcc1;padding:2px 6px;display:inline-block;margin-top:2px}
+label.ck{display:flex;gap:6px;align-items:flex-start;margin:4px 0}
+dialog{width:min(900px,96vw);max-height:92vh;border:1px solid #7f9bb8;border-radius:4px;padding:0}
+dialog::backdrop{background:#0f2238aa}
+dialog .dh{background:#1f3d5c;color:#fff;padding:8px 12px;font-weight:700;display:flex;justify-content:space-between}
+dialog .db{padding:12px;overflow:auto;max-height:calc(92vh - 100px)}
+dialog .df{padding:8px 12px;border-top:1px solid #c6d6e6;display:flex;gap:6px;justify-content:flex-end;background:#f4f6f8}
+.fld{margin-bottom:8px}
+.fld label{display:block;font-weight:700;color:#244d72;margin-bottom:2px;font-size:12px}
+pre.note{white-space:pre-wrap;font:12px Consolas,monospace;background:#f8fafc;border:1px solid #dde5ed;padding:8px;max-height:50vh;overflow:auto}
+.chk{display:flex;gap:6px;align-items:center;padding:3px 0}
+footer{font-size:11px;color:#4b6178;padding:6px 10px;background:#eef1f4;border-top:1px solid #9fb0c2}
+@media(max-width:820px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto;padding:0}nav .hd{display:none}nav button{width:auto;white-space:nowrap}.split,.grid2{grid-template-columns:1fr}}
+@media print{.titlebar,.menubar,nav,button,footer,.noprint{display:none!important}.layout{display:block}main{padding:0}.tw{max-height:none}}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#1f3d5c;padding:6px 6px 0}
+.tabs button{border:0;border-radius:6px 6px 0 0;background:#2d5577;color:#dbe8f5;padding:9px 10px;text-align:left;margin-right:4px;position:relative}
+.tabs button b{display:block;font-size:16px;color:#fff}.tabs button span{font-size:11px}
+.tabs button.on{background:#fff;color:#4b6178}.tabs button.on b{color:#0f3557}
+.subnav{border-right:0!important;display:flex!important;overflow:visible!important;gap:4px;flex-wrap:wrap;background:#fff;padding:8px 10px 0;border-bottom:1px solid #c6d6e6}
+nav.subnav button{display:inline-block;width:auto;text-align:center;color:#13385c;white-space:nowrap;border:1px solid #c6d6e6;border-bottom:0;border-radius:4px 4px 0 0;background:#eef3f8;padding:6px 12px}
+nav.subnav button.on{background:#1c5e99;color:#fff;border-color:#1c5e99}
+i.cnt{font-style:normal;background:#c0392b;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;margin-left:4px}
+.tabs i.cnt{position:absolute;top:6px;right:8px}
+main{min-height:60vh}
+#printarea{display:none}
+@media print{body.printing>*:not(#printarea){display:none!important}body.printing #printarea{display:block}#printarea pre{white-space:pre-wrap;font:11pt Consolas,monospace}}
+@media(max-width:700px){.tabs button span{display:none}.tabs button b{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="titlebar"><div><b>Peds Order Navigator</b> &nbsp;PowerChart-style training simulator · <span id="ttl"></span> — not affiliated with or connected to Oracle Health/Cerner</div><div id="clock"></div></div>
+<input type="file" id="imp" accept=".json" style="display:none" onchange="importCase(this)">
+
+<div class="simstrip"><b>SIMULATION ONLY: synthetic patients.</b> Not a medical device. Doses are teaching references; confirm with your formulary and local protocol.</div>
+<div id="banner" class="banner"></div>
+<div id="tabs" class="tabs noprint"></div><nav id="nav" class="subnav noprint"></nav><main id="main"></main>
+<footer>Single-file offline tool: no network requests. Data autosaves in this browser only (localStorage); use Export/Import to move cases between computers or email the .json. To share, attach this .html file to an email; it opens in any modern browser on a virtual desktop.</footer>
+<dialog id="dlg"></dialog>
+<script>
+/* ===================== guideline library ===================== */
+const GUIDES={
+ nrp:{t:'AHA/AAP 2025 Neonatal Resuscitation Guidelines (NRP 9th ed.)',src:'Circulation / Pediatrics, released 22 Oct 2025',url:'https://cpr.heart.org/en/resuscitation-science/cpr-and-ecc-guidelines/neonatal-resuscitation',pts:[
+ 'Anticipate and prepare: risk assessment, team brief, equipment check before every birth. New Newborn Chain of Care framework.',
+ 'Vigorous newborns: deferred cord clamping ≥60 s, skin-to-skin, thermoregulation; monitor during the delay.',
+ 'Non-vigorous: warm, dry, stimulate, position airway; suction only if obstructed. Keep temperature 36.5–37.5 °C.',
+ 'Apnea/gasping or HR <100/min: start PPV within the first minute. Start 21% O₂ if ≥35 wk (≥30% if <32 wk); titrate to preductal SpO₂ targets.',
+ 'Effective ventilation is the priority: chest movement, corrective steps, advanced airway if needed; ECG for accurate HR when PPV is needed.',
+ 'HR <60 after 30 s of ventilation that moves the chest (preferably via advanced airway): 3:1 compressions with 100% O₂.',
+ 'HR <60 after 60 s of coordinated compressions: epinephrine 0.01–0.03 mg/kg IV/IO (0.1 mg/mL) q3–5 min; ET 0.05–0.1 mg/kg only while access obtained.',
+ 'Volume (NS 10 mL/kg) for suspected blood loss or hypovolemia. Post-resuscitation: glucose, temperature, HIE assessment and therapeutic hypothermia within 6 h if eligible.']},
+ eos:{t:'CPS: Management of term infants at increased risk for early-onset bacterial sepsis',src:'Fetus and Newborn Committee, Paediatr Child Health 2017;22(4):223–8 (+ CPS inadequate prenatal care statement)',url:'https://cps.ca/en/documents/position/management-infant-sepsis',url2:'https://cps.ca/en/documents/position/reducing-perinatal-infection-risk-in-newborns-of-mothers-who-received-inadequate-prenatal-care',pts:[
+ 'EOS = sepsis in the first 7 days; most infants become symptomatic within 24 h.',
+ 'Any unwell infant with signs suggesting sepsis: take cultures, then start empiric antibiotics (ampicillin + gentamicin).',
+ 'Well-appearing at-risk infants: structured observation / risk assessment; individualize. CBC/CRP are adjuncts and cannot exclude sepsis.',
+ 'Blood culture ≥1 mL before antibiotics; LP if culture positive, clinical meningitis, or deterioration (do not delay antibiotics).',
+ 'Review at 36–48 h; stop antibiotics if culture negative and infant well.',
+ 'No prenatal care: urgent maternal HIV, HBsAg, syphilis, HCV, GBS, blood group testing; hepatitis B vaccine within 12 h; hold breast milk until rapid HIV is non-reactive.']},
+ asthma:{t:'CPS: Managing an acute asthma exacerbation in children',src:'Acute Care Committee / PEM Section, posted 5 Nov 2021',url:'https://cps.ca/en/documents/position/managing-an-acute-asthma-exacerbation',pts:[
+ 'Assess severity with PRAM (0–3 mild, 4–7 moderate, 8–12 severe) ± FEV₁ (>70% mild, 50–70% moderate, <50% severe).',
+ 'Oxygen for all to keep SpO₂ ≥92%.',
+ 'Salbutamol by MDI + spacer preferred: <20 kg 5 puffs, ≥20 kg 10 puffs (100 mcg/puff) q20 min ×3 in the first hour for moderate/severe.',
+ 'Ipratropium with the first 3 salbutamol doses for severe (consider for PRAM 6–7): <20 kg 3 puffs, ≥20 kg 6 puffs (20 mcg/puff).',
+ 'Systemic corticosteroid within the first hour for moderate/severe (dexamethasone or prednisone/prednisolone).',
+ 'IV magnesium sulfate 40–50 mg/kg (max 2 g) over 20 min for severe or incomplete response; PICU input for impending respiratory failure.',
+ 'Reassess 4 h after steroids; discharge when PRAM 0–3 sustained 1–2 h after last bronchodilator. Discharge with ICS, written action plan, spacer teaching and follow-up.']},
+ bronch:{t:'CPS: Bronchiolitis: Recommendations for diagnosis, monitoring and management of children 1–24 months',src:'Acute Care / Drug Therapy Committees, 2014, updated 30 Nov 2021 (+ CPS HFNC statement 2018)',url:'https://cps.ca/en/documents/position/bronchiolitis',url2:'https://cps.ca/documents/position/nasal-cannula',pts:[
+ 'Clinical diagnosis; labs, viral testing and CXR are generally unhelpful in typical cases.',
+ 'Supportive care: oxygen only if SpO₂ persistently <90%; gentle nasal suction; hydration.',
+ 'Intermittent rather than continuous SpO₂ monitoring once off oxygen in low-risk infants.',
+ 'If oral intake is inadequate: NG or IV isotonic fluids.',
+ 'Not recommended routinely: salbutamol, epinephrine, corticosteroids, antibiotics, chest physiotherapy; hypertonic saline not in ED.',
+ 'HFNC (1–2 L/kg/min) for moderate–severe distress or failure of standard therapy per local protocol.',
+ 'Discharge: improved work of breathing, SpO₂ ≥90% in room air, adequate oral intake, caregiver able to cope.']},
+ uti:{t:'CPS 2026: Optimizing management of urinary tract infections in children: A need for improved stewardship',src:'Infectious Diseases and Immunization Committee, posted 25 Aug 2026',url:'https://cps.ca/en/documents/position/management-urinary-tract-infections',pts:[
+ 'Scope: first UTI in children 1 month to 5 years. Infants <2 months need a separate invasive-infection approach.',
+ 'Culture only clean-catch/midstream, catheter or suprapubic samples; catheter preferred if not toilet trained. Bag urine for urinalysis only.',
+ 'Pyuria >5 WBC/hpf; leukocyte esterase ≥trace with nitrite. Significant growth: SPA any; catheter ≥5×10⁷ CFU/L; clean-catch/midstream ≥10⁸ CFU/L.',
+ 'First-line oral: cephalexin 100 mg/kg/day ÷ QID for febrile UTI (50 mg/kg/day cystitis). Alternatives: amox-clav 40 mg/kg/day ÷ TID, TMP-SMX 8 mg/kg/day TMP ÷ BID; cefixime reserved for high resistance.',
+ 'IV if systemically ill, urosepsis/meningitis concern, complicated or MDR: gentamicin 5–7.5 mg/kg/day once daily (if no CNS/sepsis concern) or ceftriaxone 50–75 mg/kg/day; switch to oral 48–72 h after response.',
+ 'Duration: cystitis 3–5 days; febrile UTI/pyelonephritis 7–10 days. No end-of-treatment cultures.',
+ 'Renal and bladder ultrasound for first febrile UTI <24 months within 6 weeks (urgent if complicated); VCUG only if abnormal ultrasound.',
+ 'Follow cultures to de-escalate or stop; baseline creatinine in pyelonephritis; monitor if aminoglycoside >48 h.']}
+};
+
+/* ===================== cases ===================== */
+const NB_VR={temp:[36.5,37.5],hr:[100,180],rr:[30,60],spo2:[92,101]};
+const CASES={};
+
+/* ---------- 1. Neonatal resuscitation ---------- */
+CASES.nrp={id:'nrp',title:'Neonatal Resuscitation (AHA/AAP 2025)',guide:'nrp',
+ pt:{name:'SIMTRAIN, BABY GIRL',mrn:'SIM-000002',fin:'SIM-NRP-001',sex:'Female',birthMin:12,ga:'40+1 wk',gaLabel:'GA',wt:3.4,loc:'Delivery Room 2 → NICU (sim)',code:'Full Code',iso:'Routine practices'},
+ caseText:'Synthetic training case. Term female, 40+1 weeks, emergency Caesarean section for prolonged fetal bradycardia. Team briefed before birth. At birth: limp, apneic, not crying. Initial steps done (warm, dry, stimulate, position). At 30 s: apneic, HR ~80/min by auscultation. Birth weight 3400 g.',
+ vr:NB_VR,vitals:[{m:10,temp:'36.6',hr:'80',rr:'0',spo2:'—',wob:'Apneic',perf:'Pale, limp',glu:''}],
+ problems:['Perinatal depression requiring advanced resuscitation','Risk of hypoxic-ischemic encephalopathy (assess for therapeutic hypothermia)','Metabolic acidosis (pending cord gas)','Hypoglycemia risk post-resuscitation','Term female 40+1 wk, 3400 g'],
+ plans:[
+ {id:'code',name:'Neonatal Resuscitation (Delivery Room) — AHA/AAP 2025',desc:'Execute in real time; document afterwards. Do not delay care for charting.',comps:[
+  ['Patient Care','Activate Neonatal Resuscitation Team','Immediately; assign leader, airway, compressions, access/meds, recorder','STAT',1],
+  ['Patient Care','Initial Steps','Radiant warmer; warm, dry, stimulate; position airway; suction only if obstructed; temperature 36.5–37.5 °C','STAT',1],
+  ['Respiratory','Positive Pressure Ventilation','T-piece/bag-mask, FiO₂ 0.21 (≥35 wk); PIP 20–25 cmH₂O, PEEP 5; rate 40–60/min; corrective steps if no chest movement','STAT',1],
+  ['Monitoring','ECG Leads + Preductal SpO₂ (right hand)','Continuous. Targets: 1 min 60–65%, 2 min 65–70%, 3 min 70–75%, 4 min 75–80%, 5 min 80–85%, 10 min 85–95%','STAT',1],
+  ['Procedures','Advanced Airway (ETT 3.5 or Laryngeal Mask)','If mask PPV ineffective, prolonged, or before compressions; confirm with CO₂ detector','STAT',1],
+  ['Patient Care','Chest Compressions','HR <60 after 30 s of PPV that moves the chest: 3:1 (90 compressions + 30 breaths/min), FiO₂ 1.0; reassess HR every 60 s','STAT',0],
+  ['Procedures','Emergency UVC (or IO)','Low-lying UVC for epinephrine and volume','STAT',0],
+  ['Medications','Epinephrine 0.1 mg/mL','IV/IO; repeat q3–5 min if HR <60. HR <60 after 60 s coordinated compressions + ventilation. Independent double-check.','STAT',0,{med:{perKg:0.02,unit:'mg',route:'IV/IO',freq:'q3–5 min PRN',conc:0.1,alt:{label:'Endotracheal dose (only while IV access obtained)',perKg:0.1,route:'ET'}},note:'Reference: IV/IO 0.01–0.03 mg/kg (0.1–0.3 mL/kg of 0.1 mg/mL); ET 0.05–0.1 mg/kg.'}],
+  ['Medications','Normal Saline Bolus','IV over 5–10 min — suspected blood loss/hypovolemia or poor response','STAT',0,{med:{perKg:10,unit:'mL',route:'IV',freq:'once'},note:'Reference: 10 mL/kg; may repeat.'}],
+  ['Patient Care','Event Recorder / Code Timer','Minute-by-minute HR, SpO₂, FiO₂, interventions, Apgars','STAT',1]]},
+ {id:'post',name:'Post-Resuscitation Care / NICU',desc:'Stabilize, assess for HIE and therapeutic hypothermia (start within 6 h if eligible)',comps:[
+  ['Admission','Admit to NICU','Post-resuscitation care; neonatology attending','STAT',1],
+  ['Laboratory','Cord Blood Gases (arterial + venous)','pH, pCO₂, base deficit','STAT',1],
+  ['Laboratory','POC Glucose','Now, then q1h ×3 then per protocol','STAT',1],
+  ['Laboratory','Blood Gas + Lactate (infant)','Within 1 h of birth','STAT',1],
+  ['Laboratory','CBC, Electrolytes, Ca, Creatinine, LFTs, Coags','Baseline organ injury screen','Urgent',1],
+  ['Laboratory','Blood Culture','If infection risk factors present','Urgent',0],
+  ['Patient Care','Temperature Management','Avoid hyperthermia; turn off radiant warmer only if cooling criteria met and per protocol (passive cooling)','STAT',1],
+  ['Patient Care','Therapeutic Hypothermia Eligibility Assessment','≥36 wk, ≤6 h of age; acidosis/event criteria + moderate–severe encephalopathy (modified Sarnat). Call cooling centre.','STAT',1],
+  ['Monitoring','Serial Neurological Exam (Sarnat)','q1h ×6 h; aEEG/EEG if available','STAT',1],
+  ['Diet','NPO + IV D10W','D10W at 60 mL/kg/day = {rate60} mL/h','STAT',1],
+  ['Consults','Family Update + Social Work','Disclose events, plan and transfer if needed','Routine',1]]}],
+ results:[
+  {cat:'Code record',test:'Apgar 1 min',val:'2',flag:'L'},
+  {cat:'Code record',test:'HR after 30 s effective mask PPV',val:'50/min — chest moving; intubated (ETT 3.5, CO₂ +)',flag:'L'},
+  {cat:'Code record',test:'HR after 30 s PPV via ETT',val:'50/min → compressions started, FiO₂ 1.0',flag:'L'},
+  {cat:'Code record',test:'HR after 60 s compressions + ventilation',val:'50/min → UVC placed, epinephrine indicated',flag:'L'},
+  {cat:'Code record',test:'HR 60 s after epinephrine',val:'130/min; compressions stopped; SpO₂ 78% at 6 min',flag:''},
+  {cat:'Code record',test:'Apgar 5 min / 10 min',val:'4 / 6',flag:'L'},
+  {cat:'Blood gas',test:'Cord arterial gas',val:'pH 6.96 · pCO₂ 78 · BE −17',flag:'L'},
+  {cat:'POC',test:'Glucose',val:'1.9',unit:'mmol/L',ref:'≥2.6',flag:'L'},
+  {cat:'Blood gas',test:'Lactate (1 h)',val:'9.8',unit:'mmol/L',ref:'<2',flag:'H'},
+  {cat:'Neuro',test:'Modified Sarnat (1.5 h)',val:'Moderate HIE: lethargic, hypotonia, weak suck, incomplete Moro',flag:'H'},
+  {cat:'Chemistry',test:'Creatinine / ALT',val:'78 / 92',unit:'µmol/L / U/L',flag:'H'}],
+ hist:'Maternal: G2P1, 30 y, prenatal care complete; serologies negative/immune; GBS negative. Labour: prolonged fetal bradycardia → emergency CS. No sentinel event documented: __.',
+ reason:'Advanced neonatal resuscitation (PPV, intubation, compressions, epinephrine); post-resuscitation care and evaluation for HIE/therapeutic hypothermia.',
+ exam:'General: __ (tone, activity)\nResp: ventilated via ETT __\nCVS: HR __, perfusion __\nNeuro (Sarnat): consciousness __, activity __, posture __, tone __, suck __, Moro __, pupils __, HR/respirations __\nOther: __',
+ course:'Born by emergency CS; required PPV, intubation, 3:1 compressions and IV epinephrine __ dose(s); ROSC at __ min. Cord pH __, BE __. Moderate encephalopathy → therapeutic hypothermia started at __ h, completed 72 h, rewarmed __. MRI day __: __. EEG: __.',
+ fu:'Neonatal follow-up/developmental clinic; neurology; hearing re-test; MRI results discussion; family support.',
+ tpl:{
+  code:{name:'Resuscitation Record (NRP)',f:[
+   ['Team & brief',()=>'Leader __; airway __; compressions __; meds __; recorder __. Pre-birth brief done: __'],
+   ['Birth & initial steps',()=>'Time of birth __. Limp, apneic. Warm, dry, stimulate, position at __ s.'],
+   ['Ventilation',()=>'PPV started __ s, FiO₂ 0.21; corrective steps __; intubated ETT 3.5 at __ min (CO₂ +, depth __ cm).'],
+   ['Compressions & medications',()=>'Compressions 3:1 started __ min, FiO₂ 1.0. UVC at __ min. Epinephrine IV '+medLine('Epinephrine')+' at __ min ×__ doses. NS bolus __.'],
+   ['HR / SpO₂ timeline',()=>resultsTxt(/Code record/)],
+   ['Apgars & cord gas',()=>resultsTxt(/Apgar|Cord/)],
+   ['Post-resuscitation plan',()=>'NICU; glucose; temperature management (avoid hyperthermia); Sarnat exam; cooling eligibility; family update.']]},
+  cool:{name:'Therapeutic Hypothermia Eligibility',f:[
+   ['Gestation & age',()=>'GA '+S.pt.ga+'; age '+ageStr()+' (must start ≤6 h).'],
+   ['Evidence of asphyxia',()=>'Cord/1st-hour gas: '+resultsTxt(/gas/i)+'\nResuscitation at 10 min: __; Apgar 10 min: __'],
+   ['Encephalopathy (modified Sarnat)',()=>resultsTxt(/Sarnat/)],
+   ['Decision',()=>'[ ] Eligible: discussed with cooling centre at __; passive cooling started __; target 33.5 °C\n[ ] Not eligible: reason __']]}},
+ steps:[['Allergies reviewed','allergy'],['Team activation + PPV ordered','ord',/Positive Pressure|Activate/],['ECG + preductal SpO₂','ord',/ECG/],['Advanced airway','ord',/Advanced Airway/],['Compressions ordered when HR <60','ord',/Compressions/],['Epinephrine given (MAR)','mar',/Epinephrine/],['Post-resus glucose & gases','ord',/Cord Blood|Glucose/],['Cooling eligibility assessed','ord',/Hypothermia Eligibility/],['Resuscitation record signed','note',/Resuscitation Record/],['Cooling eligibility note signed','note',/Hypothermia/]],
+ dc:['Cooling course completed and rewarmed','MRI/EEG reviewed with family','Feeding established','Seizures excluded or treated','Hearing screen (high-risk)','Developmental follow-up booked','Family debrief documented']};
+
+/* ---------- 2. Neonatal EOS ---------- */
+CASES.eos={id:'eos',title:'Term Newborn, PROM 96 h, Suspected EOS (CPS)',guide:'eos',
+ pt:{name:'SIMTRAIN, BABY BOY',mrn:'SIM-000001',fin:'SIM-EOS-001',sex:'Male',birthMin:120,ga:'39+2 wk',gaLabel:'GA',wt:3.103,loc:'SCN Bed 4 (sim)',code:'Full Code',iso:'Routine practices'},
+ caseText:'Synthetic training case. Term male infant, 39+2 weeks, spontaneous vaginal delivery ~2 h ago. Mother: no prenatal care. Rupture of membranes ~96 h before delivery. Maternal GBS, HIV, HBsAg, syphilis, HCV and blood group/antibody screen UNKNOWN. Intrapartum temperature not documented; no intrapartum antibiotics. Apgars 8 (1 min) / 9 (5 min). Birth weight 3103 g. At 30 min: axillary T 36.1 °C, HR 168, RR 66, mild intermittent grunting, SpO₂ 90% in room air; improved with radiant warmer to T 36.8 °C and SpO₂ 95%.',
+ vr:NB_VR,vitals:[{m:90,temp:'36.1',hr:'168',rr:'66',spo2:'90',wob:'Mild grunting',perf:'CRT 3 s',glu:''},{m:60,temp:'36.8',hr:'160',rr:'62',spo2:'95',wob:'Intermittent grunting',perf:'CRT 2 s',glu:'2.9'}],
+ problems:['Suspected early-onset neonatal sepsis','Prolonged rupture of membranes (~96 h)','Hypothermia, improved with warming','Respiratory distress with transient hypoxemia','No prenatal care: maternal serologies unknown','Term male infant 39+2 wk, AGA (3103 g)'],
+ plans:[
+ {id:'pao',name:'PAO Patient Admission Orders — Neonatal',desc:'Admission, level of care, nursing communication',comps:[
+  ['Admission','Admit to Inpatient','Service: Pediatrics / Neonatology · Level: Special Care Nursery (Level II) · Attending: Training Attending','STAT',1],
+  ['Admission','Condition','Guarded','Routine',1],
+  ['Admission','Code Status','Full resuscitation','Routine',1],
+  ['Admission','Dosing Weight','{wt} kg (birth weight) — use for all weight-based orders','STAT',1],
+  ['Patient Care','Notify Physician','Temp <36.5 or >37.5 °C · HR <100 or >180 · RR >60 sustained or any apnea · SpO₂ <92% · glucose <2.6 mmol/L · poor perfusion, lethargy, poor feeding, bilious emesis','Routine',1],
+  ['Patient Care','Thermoregulation','Radiant warmer / isolette (servo); axillary target 36.5–37.5 °C; skin-to-skin when stable','STAT',1],
+  ['Patient Care','Infection Prevention','Routine practices and hand hygiene; additional precautions per IPAC if maternal results warrant','Routine',1],
+  ['Consults','Social Work Consult','No prenatal care — psychosocial assessment and maternal supports','Routine',1]]},
+ {id:'sepsis',name:'Neonatal Sepsis — Suspected Early-Onset (≥35 wk) STAT',desc:'Symptomatic infant + risk factor (ROM 96 h): cultures, then empiric antibiotics without delay',comps:[
+  ['Monitoring','Vital Signs','HR, RR, T, SpO₂, perfusion, work of breathing: q1h ×4, then q2h until stable, then q4h ×48 h','STAT',1],
+  ['Monitoring','Cardiorespiratory Monitor + Continuous SpO₂','Continuous; pre- and postductal SpO₂ if hypoxemia persists','STAT',1],
+  ['Patient Care','Sepsis Screening / Serial Examination','Document clinical sepsis signs q4h ×48 h','Routine',1],
+  ['Patient Care','Peripheral IV Insertion','Saline lock; for antibiotics ± fluids','STAT',1],
+  ['Laboratory','Blood Culture — Aerobic','Peripheral; ≥1 mL; collect BEFORE first antibiotic dose','STAT',1],
+  ['Laboratory','CBC with Differential','Now (more informative at 6–12 h; repeat at 12 h if first sample <4 h of age)','STAT',1],
+  ['Laboratory','C-Reactive Protein (CRP)','Now and repeat at 12–24 h — adjunct only; cannot exclude sepsis','STAT',1],
+  ['Laboratory','Capillary Blood Gas + Lactate','Now','STAT',1],
+  ['Laboratory','POC Glucose','Now, then per newborn hypoglycemia protocol','STAT',1],
+  ['Medications','Ampicillin','IV — bacteremia/sepsis dosing (term, postnatal age ≤7 d). First dose immediately after blood culture.','STAT',1,{med:{perKg:50,unit:'mg',route:'IV',freq:'q8h',alt:{label:'Meningitis dosing',perKg:100}},note:'Reference: 50 mg/kg/dose IV q8h; meningitis 100 mg/kg/dose IV q8h. Verify with neonatal formulary.'}],
+  ['Medications','Gentamicin','IV over 30 min (GA ≥35 wk, postnatal age ≤7 d)','STAT',1,{med:{perKg:4,unit:'mg',route:'IV',freq:'q24h'},note:'Reference: 4 mg/kg/dose IV q24h. Check renal function and levels per local protocol.'}],
+  ['Laboratory','Gentamicin Level','Per pharmacy protocol if therapy >48 h or renal concern','Routine',0],
+  ['Laboratory','Creatinine + Electrolytes','At 24–48 h if antibiotics continue','Routine',0],
+  ['Procedures','Lumbar Puncture','CSF cell count/differential, glucose, protein, Gram stain, culture. Do if blood culture positive, signs of meningitis, or clinical deterioration. Defer if unstable; do not delay antibiotics.','Urgent',0],
+  ['Patient Care','Antibiotic Stop Review at 36–48 h','Review culture, clinical course and CRP trend; stop if culture negative and infant well','Routine',1]]},
+ {id:'feed',name:'Newborn Feeding & Fluids',desc:'Maternal HIV status unknown, so hold breast milk until the rapid test is non-reactive',comps:[
+  ['Diet','Infant Formula — Term Standard 0.68 kcal/mL (20 kcal/oz)','PO q3h on cue; day 1 about 5–15 mL/feed, advance by cues. Temporary until maternal rapid HIV result is available.','Routine',1],
+  ['Diet','Breastfeeding / Expressed Breast Milk','On cue, 8–12 times/day. HOLD until maternal rapid HIV is NON-reactive.','Routine',0],
+  ['Diet','NPO + IV D10W','D10W at 60 mL/kg/day = {rate60} mL/h. Use if RR >70, significant distress, instability or unable to feed safely.','STAT',0],
+  ['Consults','Lactation Consult','Support hand expression and milk supply while HIV result pending','Routine',1],
+  ['Monitoring','Strict Intake & Output','Feeds, IV, voids and stools; first void and stool','Routine',1],
+  ['Monitoring','Daily Weight','Same scale, before feed','Routine',1],
+  ['Monitoring','Newborn Glucose Monitoring Protocol','Pre-feed (AC) per protocol: sepsis and hypothermia risk','Routine',1]]},
+ {id:'lab',name:'Newborn Routine Labs & Screening',desc:'Mother\'s blood group unknown; age-based screens',comps:[
+  ['Laboratory','Blood Group, Rh and DAT (infant)','Cord or infant sample — maternal type unknown','Routine',1],
+  ['Laboratory','Bilirubin (TcB / TSB)','At 24 h or earlier if jaundiced; plot on hour-specific nomogram','Routine',1],
+  ['Laboratory','Newborn Screening Dried Blood Spot','24–48 h of age (provincial program)','Routine',1],
+  ['Monitoring','CCHD Pulse Oximetry Screen','24–36 h of age (screening, not continuous monitoring)','Routine',1],
+  ['Procedures','Newborn Hearing Screen','Before discharge','Routine',1]]},
+ {id:'img',name:'Imaging',desc:'Respiratory signs + hypoxemia',comps:[
+  ['Imaging','Chest X-ray AP Portable','Grunting and SpO₂ 90%: rule out pneumonia, TTN, pneumothorax','STAT',1],
+  ['Imaging','Abdominal X-ray','Only if feeding intolerance, bilious emesis or distension','Urgent',0]]},
+ {id:'mat',name:'Prophylaxis & Maternal Serostatus (no prenatal care)',desc:'Vitamin K, hepatitis B, maternal testing (maternal labs go in the MOTHER\'s chart)',comps:[
+  ['Medications','Phytonadione (Vitamin K)','IM once within 6 h of birth (BW ≥1500 g)','Routine',1,{med:{fixed:1,unit:'mg',route:'IM',freq:'once'},note:'Reference: 1 mg IM once.'}],
+  ['Medications','Hepatitis B Vaccine','IM within 12 h — mother HBsAg unknown','Routine',1,{med:{fixed:0.5,unit:'mL',route:'IM',freq:'once'},note:'Paediatric formulation 0.5 mL (product-specific mcg). Verify product.'}],
+  ['Medications','Hepatitis B Immune Globulin (HBIG)','If maternal HBsAg POSITIVE (ideally ≤12 h). Mother unknown: test mother STAT; term infant may receive HBIG within 7 days if positive. Verify NACI/local guidance.','Urgent',0,{med:{fixed:0.5,unit:'mL',route:'IM',freq:'once'}}],
+  ['Medications','Erythromycin 0.5% Ophthalmic Ointment','Both eyes once — only if required by provincial/local policy (CPS no longer recommends routine prophylaxis; screen mother for GC/CT)','Routine',0,{med:{fixed:1,unit:'cm ribbon',route:'Ophthalmic',freq:'once'}}],
+  ['Consults','Maternal Serology — enter in MOTHER\'s chart','Rapid/expedited HIV, HBsAg, syphilis (EIA/RPR), HCV, ABO/Rh + antibody screen, GBS, GC/CT NAAT. Communicate results to newborn team.','STAT',1],
+  ['Consults','Pediatric ID: HIV Prophylaxis','IMMEDIATELY if maternal rapid HIV reactive: start infant ARV prophylaxis ASAP (within 6 h)','STAT',0],
+  ['Laboratory','Infant Syphilis Evaluation','If maternal syphilis serology reactive: infant RPR, CBC, LFTs, CSF and long bones per protocol','Urgent',0]]},
+ {id:'consult',name:'Consults & Communication',desc:'',comps:[
+  ['Consults','Neonatology / Pediatrics Notified','Attending aware of admission and plan','STAT',1],
+  ['Consults','Pediatric Infectious Diseases','If blood/CSF culture positive or maternal HIV/syphilis/HBsAg reactive','Routine',0],
+  ['Patient Care','Family Update','Explain sepsis evaluation, antibiotics, feeding plan and expected 36–48 h review','Routine',1]]}],
+ results:[
+  {cat:'POC',test:'Glucose (POC)',val:'2.9',unit:'mmol/L',ref:'≥2.6'},
+  {cat:'Blood gas',test:'Capillary blood gas',val:'pH 7.31 · pCO₂ 48 · HCO₃ 22 · BE −3',ref:'pH 7.35–7.45',flag:'L'},
+  {cat:'Blood gas',test:'Lactate',val:'2.4',unit:'mmol/L',ref:'<2.0',flag:'H'},
+  {cat:'Hematology',test:'CBC: WBC',val:'7.8',unit:'×10⁹/L',ref:'9–30',flag:'L'},
+  {cat:'Hematology',test:'CBC: ANC / I:T ratio',val:'3.1 / 0.18',ref:'I:T <0.2'},
+  {cat:'Hematology',test:'CBC: Hb / Platelets',val:'172 / 210',unit:'g/L / ×10⁹/L'},
+  {cat:'Imaging',test:'CXR AP portable',val:'Mild bilateral perihilar streaky opacities, fluid in minor fissure. No consolidation, no pneumothorax. TTN favoured; early pneumonia not excluded.'},
+  {cat:'Chemistry',test:'CRP (initial)',val:'4',unit:'mg/L',ref:'<8'},
+  {cat:'Maternal (communicated)',test:'Maternal rapid HIV',val:'NON-reactive'},
+  {cat:'Maternal (communicated)',test:'Maternal HBsAg / syphilis EIA',val:'Negative / Non-reactive'},
+  {cat:'Chemistry',test:'CRP (12–24 h)',val:'14',unit:'mg/L',ref:'<8',flag:'H'},
+  {cat:'Microbiology',test:'Blood culture: 24 h',val:'No growth to date'},
+  {cat:'Chemistry',test:'Bilirubin total (24 h)',val:'98',unit:'µmol/L',ref:'plot by age'},
+  {cat:'Chemistry',test:'Creatinine',val:'68',unit:'µmol/L',ref:'reflects maternal'},
+  {cat:'Chemistry',test:'CRP (36–48 h)',val:'7',unit:'mg/L',ref:'<8'},
+  {cat:'Microbiology',test:'Blood culture: 36 h',val:'No growth to date'},
+  {cat:'Microbiology',test:'Blood culture: 48 h',val:'No growth at 48 h'}],
+ histLabel:'Maternal history & serostatus',
+ hist:'G_P_, age __. No prenatal care. GBS, HIV, HBsAg, syphilis, HCV, ABO/Rh and antibody screen UNKNOWN; expedited testing ordered in maternal chart. No intrapartum antibiotics. Intrapartum fever: not documented. Medications/substances: __.',
+ extraHp:[['Sepsis risk factors',()=>'- ROM ~96 h (>18 h)\n- Unknown GBS status, no IAP\n- No prenatal care\n- Infant signs: hypothermia 36.1 °C, grunting, RR 66, SpO₂ 90% RA\nConclusion: symptomatic infant, so blood culture and empiric antibiotics are indicated.']],
+ reason:'Suspected early-onset sepsis in a symptomatic term newborn (hypothermia, respiratory distress, transient hypoxemia) with prolonged ROM ~96 h and no prenatal care.',
+ exam:'General: __\nHEENT: AF soft, palate intact, red reflex __\nResp: __ grunting / retractions / air entry\nCVS: HR __, murmur __, femoral pulses __, CRT __\nAbdo: soft, cord __, no HSM\nGU: __ · Hips: __ · Spine: __\nNeuro: tone __, suck __, Moro __\nSkin: __ jaundice / rash / petechiae',
+ course:'Admitted at ~2 h of age for suspected EOS (PROM ~96 h, no prenatal care, hypothermia, respiratory distress). Blood culture obtained; empiric ampicillin + gentamicin started. CXR: __. CRP trend: __. Blood culture: __. Antibiotics stopped at __ h / completed __ days. Feeding: __. Maternal serologies: __.',
+ fu:'Primary care review within 24–48 h of discharge (weight, jaundice, feeding). Outstanding results: __.',
+ tpl:{
+  risk:{name:'EOS Risk Assessment',f:[
+   ['Maternal risk factors',()=>'ROM ~96 h; GBS unknown; no IAP; intrapartum temperature not documented; no prenatal care.'],
+   ['Infant clinical status',()=>'Symptomatic (hypothermia, grunting, tachypnea, hypoxemia). Latest: '+vitalsTxt()],
+   ['Pathway decision',()=>'Symptomatic infant ≥35 wk: obtain blood culture (≥1 mL) ± CBC/CRP and start empiric ampicillin + gentamicin without delay. LP if culture positive, clinical meningitis or deterioration. Do not delay antibiotics for imaging or LP.'],
+   ['Re-evaluation plan',()=>'Serial exams q4h ×48 h. Antibiotic stop review at 36–48 h.']]},
+  abx:{name:'36–48 h Antibiotic Review',f:[
+   ['Culture status',()=>resultsTxt(/culture/i)],
+   ['Clinical course',()=>'Latest vitals: '+vitalsTxt()+'. Feeding: __. Respiratory: __. Temperature stability: __.'],
+   ['Inflammatory markers',()=>resultsTxt(/CRP|CBC/)],
+   ['Decision',()=>'[ ] Stop antibiotics: culture negative ≥36–48 h and infant clinically well\n[ ] Continue: positive culture / ongoing illness, so give treatment course per organism ± LP and ID input\n[ ] Culture-negative but clinically septic: individualize, discuss with attending']]}},
+ steps:[['Allergies reviewed','allergy'],['PAO admission orders signed','ord',/Admit to Inpatient/],['Blood culture ordered (before antibiotics)','ord',/Blood Culture/],['Empiric ampicillin + gentamicin signed','ord',/Gentamicin$/],['First antibiotic dose charted on MAR','mar',/Ampicillin|Gentamicin/],['Feeding / fluid plan signed','ord',/Formula|Breastfeeding|NPO/],['CXR ordered','ord',/Chest X-ray/],['Maternal serology requested (mother\'s chart)','ord',/Maternal Serology/],['Admission H&P signed','note',/H&P/],['36–48 h antibiotic review documented','note',/Antibiotic Review/]],
+ dc:['Blood culture negative ≥36–48 h and infant clinically well; antibiotics stopped or course completed','Feeding well (≥8 feeds/day), appropriate voids/stools, weight loss acceptable','Normothermic in open crib ≥24 h','Bilirubin plotted; follow-up arranged by risk','Newborn screen, CCHD and hearing screens done','Vitamin K and hepatitis B vaccine given; HBIG decision documented','Maternal serologies reviewed and communicated (HIV, HBsAg, syphilis, HCV, GBS)','Social work assessment complete; safe discharge plan','Car seat, safe sleep and return precautions taught','Primary care follow-up within 24–48 h booked; outstanding results assigned']};
+
+/* ---------- 3. Asthma ---------- */
+CASES.asthma={id:'asthma',title:'Acute Asthma Exacerbation, 7 y (CPS)',guide:'asthma',
+ pt:{name:'SIMTRAIN, ALEX',mrn:'SIM-000003',fin:'SIM-AST-001',sex:'Male',ageText:'7 years',ga:'Known asthma',gaLabel:'Hx',wt:24,loc:'Peds ED Bed 6 (sim)',code:'Full Code',iso:'Droplet/contact (URI)'},
+ caseText:'Synthetic training case. 7-year-old boy with known asthma (PRN salbutamol only, no controller; 2 ED visits in the past year, never PICU). Viral URI for 2 days, increasing cough and wheeze overnight; used salbutamol 4 puffs ×2 at home with little effect. On arrival: speaking in phrases, suprasternal and intercostal retractions, scalene use, expiratory wheeze throughout, decreased air entry at bases. HR 128, RR 36, SpO₂ 91% RA, T 37.8 °C. PRAM 6 (moderate).',
+ vr:{temp:[36,38],hr:[70,120],rr:[18,30],spo2:[92,101]},vitals:[{m:20,temp:'37.8',hr:'128',rr:'36',spo2:'91',wob:'PRAM 6: suprasternal + scalene retractions, wheeze, ↓ air entry bases',perf:'CRT <2 s',glu:''}],
+ problems:['Acute asthma exacerbation, moderate (PRAM 6)','Hypoxemia (SpO₂ 91% RA)','Viral upper respiratory tract infection (trigger)','Poorly controlled asthma: no controller therapy'],
+ plans:[
+ {id:'ed',name:'ED Asthma Pathway — First Hour (CPS)',desc:'PRAM-guided; oxygen to SpO₂ ≥92%; bronchodilators + early systemic steroid',comps:[
+  ['Monitoring','Vital Signs + PRAM Score','q20 min during first hour, then q1h; 4 h after steroid','STAT',1],
+  ['Monitoring','Pulse Oximetry','Continuous while on O₂ or PRAM ≥4','STAT',1],
+  ['Respiratory','Oxygen','Titrate to keep SpO₂ ≥92%','STAT',1],
+  ['Medications','Salbutamol MDI 100 mcg/puff + spacer','q20 min ×3 in first hour (then reassess). Neb alternative: <20 kg 2.5 mg, ≥20 kg 5 mg.','STAT',1,{med:{band:[{lt:20,dose:5,label:'<20 kg'},{dose:10,label:'≥20 kg'}],unit:'puffs',route:'INH (MDI+spacer)',freq:'q20min ×3'},note:'CPS: <20 kg 5 puffs, ≥20 kg 10 puffs.'}],
+  ['Medications','Ipratropium MDI 20 mcg/puff + spacer','With first 3 salbutamol doses (severe; consider PRAM 6–7). Neb: <20 kg 250 mcg, ≥20 kg 500 mcg.','STAT',1,{med:{band:[{lt:20,dose:3,label:'<20 kg'},{dose:6,label:'≥20 kg'}],unit:'puffs',route:'INH (MDI+spacer)',freq:'q20min ×3'},note:'CPS: <20 kg 3 puffs, ≥20 kg 6 puffs.'}],
+  ['Medications','Dexamethasone','PO once within the first hour; a second dose next day per local protocol','STAT',1,{med:{perKg:0.3,unit:'mg',route:'PO',freq:'once',alt:{label:'Higher dose 0.6 mg/kg',perKg:0.6,max:16}},note:'Reference: 0.3–0.6 mg/kg PO; confirm maximum with formulary.'}],
+  ['Medications','Prednisone / Prednisolone (alternative to dexamethasone)','PO daily ×3–5 days','STAT',0,{med:{perKg:1,unit:'mg',route:'PO',freq:'q24h'},note:'Reference: 1–2 mg/kg/day; confirm maximum with formulary. Choose ONE steroid.'}],
+  ['Patient Care','Antipyretic / comfort; keep child calm, seated upright','Parent at bedside','Routine',1]]},
+ {id:'sev',name:'Severe / Incomplete Response — Escalation',desc:'PRAM 8–12 or not improving after first hour',comps:[
+  ['Medications','Magnesium Sulfate IV','Over 20 min with cardiorespiratory monitoring and BP','STAT',0,{med:{perKg:50,unit:'mg',route:'IV',freq:'once',max:2000},note:'CPS: 40–50 mg/kg IV (max 2 g) over 20 min.'}],
+  ['Patient Care','Peripheral IV','For magnesium/fluids','STAT',0],
+  ['Medications','Normal Saline Bolus','If hypotension with magnesium or dehydration','Urgent',0,{med:{perKg:20,unit:'mL',route:'IV',freq:'once'}}],
+  ['Laboratory','Capillary/Venous Blood Gas','Only if severe or impending respiratory failure','STAT',0],
+  ['Imaging','Chest X-ray','Not routine: only if focal signs, suspected pneumothorax/pneumonia, or poor response','Urgent',0],
+  ['Consults','PICU / Pediatrics','Impending respiratory failure (drowsy, cyanosis, ↓ effort) or refractory','STAT',0]]},
+ {id:'adm',name:'Admission / Discharge (Asthma)',desc:'Disposition after 4-h reassessment',comps:[
+  ['Admission','Admit to Pediatric Ward','If persistent O₂ need or salbutamol more often than q2–4h','Routine',0],
+  ['Medications','Salbutamol MDI (weaning)','q1–4h PRN per PRAM; wean toward q4h','Routine',0,{med:{band:[{lt:20,dose:5,label:'<20 kg'},{dose:10,label:'≥20 kg'}],unit:'puffs',route:'INH',freq:'q1–4h PRN'}}],
+  ['Patient Care','Start/Step-up Inhaled Corticosteroid Controller','Age-appropriate daily ICS per CTS/formulary; demonstrate technique','Routine',1],
+  ['Patient Care','Written Asthma Action Plan + Spacer Teaching','Trigger avoidance; smoke exposure counselling','Routine',1],
+  ['Consults','Follow-up','Primary care in 1–2 weeks; asthma education program','Routine',1]]}],
+ results:[
+  {cat:'Assessment',test:'PRAM (arrival)',val:'6 — moderate',flag:'H'},
+  {cat:'Assessment',test:'SpO₂ arrival',val:'91% RA',flag:'L'},
+  {cat:'Assessment',test:'PRAM after salbutamol #1',val:'5',flag:'H'},
+  {cat:'Assessment',test:'PRAM after 3 salbutamol + ipratropium',val:'4 — SpO₂ 93% RA',flag:'H'},
+  {cat:'Assessment',test:'PRAM 2 h after steroid',val:'3 — mild',flag:''},
+  {cat:'Assessment',test:'PRAM 4 h after steroid',val:'2; SpO₂ 95% RA; speaking sentences',flag:''},
+  {cat:'Assessment',test:'PRAM 2 h after last salbutamol',val:'1; SpO₂ 96% RA',flag:''}],
+ histLabel:'Asthma history / meds / allergies / immunizations',
+ hist:'Diagnosed age 4. Salbutamol PRN only (using >3×/week); no ICS. ED visits ×2/yr, no PICU/intubation. Triggers: viral, cold air. Eczema. Household smoke exposure: __. Allergies: __. Immunizations up to date: __ (influenza __).',
+ reason:'Moderate acute asthma exacerbation (PRAM 6, SpO₂ 91%) triggered by viral URI.',
+ exam:'General: speaking phrases, alert\nResp: suprasternal/intercostal/scalene retractions __, wheeze __, air entry __\nCVS: __\nENT: rhinorrhea __\nSkin: eczema __',
+ course:'Presented with moderate exacerbation (PRAM 6, SpO₂ 91%). Treated with salbutamol + ipratropium ×3 and oral dexamethasone within the first hour. PRAM __ at 4 h post steroid. Magnesium: __. Disposition: __.',
+ fu:'Primary care in 1–2 weeks; review controller adherence, inhaler technique and action plan. Return if needing salbutamol more often than q4h, difficulty speaking, or drowsiness/blue lips.',
+ tpl:{pram:{name:'PRAM Reassessment & Disposition',f:[
+  ['PRAM trend',()=>resultsTxt(/PRAM|SpO/)],
+  ['Treatment given',()=>marTxt()],
+  ['Current status',()=>vitalsTxt()],
+  ['Disposition',()=>'[ ] Discharge: PRAM 0–3 sustained 1–2 h after last bronchodilator, SpO₂ ≥92% RA\n[ ] Admit: ongoing O₂ need / bronchodilator more often than q2–4h\n[ ] Escalate: PRAM ≥8 or not improving → IV magnesium, PICU'],
+  ['Discharge bundle',()=>'Steroid course __; ICS __; action plan __; spacer technique checked __; follow-up __']]}},
+ steps:[['Allergies reviewed','allergy'],['Oxygen to SpO₂ ≥92%','ord',/^Oxygen/],['Salbutamol MDI signed','ord',/Salbutamol MDI 100/],['Ipratropium signed','ord',/Ipratropium/],['Systemic steroid within 1 h','mar',/Dexamethasone|Prednis/],['First salbutamol charted','mar',/Salbutamol/],['PRAM reassessment released ≥4','res',4],['ICS controller + action plan','ord',/Inhaled Corticosteroid|Action Plan/],['PRAM reassessment note signed','note',/PRAM/]],
+ dc:['PRAM 0–3 sustained 1–2 h after last bronchodilator','SpO₂ ≥92% in room air','Bronchodilator needed no more often than q4h','Oral steroid course prescribed/completed','ICS controller started; technique demonstrated','Written asthma action plan given','Follow-up in 1–2 weeks arranged','Return precautions understood']};
+
+/* ---------- 4. Bronchiolitis ---------- */
+CASES.bronch={id:'bronch',title:'Bronchiolitis, 5 mo (CPS)',guide:'bronch',
+ pt:{name:'SIMTRAIN, MAYA',mrn:'SIM-000004',fin:'SIM-BRO-001',sex:'Female',ageText:'5 months',ga:'Term, previously well',gaLabel:'Hx',wt:6.5,loc:'Peds Ward 3B-12 (sim)',code:'Full Code',iso:'Contact + droplet'},
+ caseText:'Synthetic training case. 5-month-old previously healthy term girl, day 4 of coryza and cough, now with increased work of breathing. Feeding about 50% of usual; 3 wet diapers in 24 h. No apnea, no cyanosis. Exam: RR 58, HR 160, T 38.1 °C, SpO₂ 88–89% RA awake (persistent), subcostal and intercostal retractions, diffuse crackles and wheeze, mucous membranes slightly dry. Sibling with a cold.',
+ vr:{temp:[36.5,38],hr:[100,160],rr:[25,50],spo2:[90,101]},vitals:[{m:30,temp:'38.1',hr:'160',rr:'58',spo2:'88',wob:'Moderate: subcostal + intercostal retractions',perf:'CRT 2 s',glu:''}],
+ problems:['Acute bronchiolitis, moderate','Hypoxemia: SpO₂ persistently <90% RA','Reduced oral intake, mild dehydration','Previously healthy term infant, 6.5 kg'],
+ plans:[
+ {id:'adm',name:'Bronchiolitis Admission (CPS) — Supportive Care',desc:'Oxygen if SpO₂ persistently <90%; hydration; avoid low-value tests and drugs',comps:[
+  ['Admission','Admit to Pediatric Ward','Service: General Pediatrics','Routine',1],
+  ['Monitoring','Vital Signs + Respiratory Assessment','q4h and PRN; apnea observation','Routine',1],
+  ['Monitoring','Pulse Oximetry','Continuous while on oxygen; intermittent (spot checks) once in room air','Routine',1],
+  ['Respiratory','Low-Flow Oxygen via Nasal Cannula','Start 0.5–1 L/min; titrate to SpO₂ ≥90%; wean when ≥90% in RA','STAT',1],
+  ['Respiratory','Nasal Saline + Gentle Nasal Suction','Before feeds and PRN; avoid deep suctioning','Routine',1],
+  ['Diet','Oral Feeds','Small, frequent breast/formula feeds; record intake','Routine',1],
+  ['Diet','NG Feeds (if oral intake inadequate)','Maintenance (Holliday–Segar) {hs} mL/h, or bolus equivalent','Routine',0],
+  ['Diet','IV Isotonic Fluids (NS + D5W)','Maintenance {hs} mL/h if NG not appropriate; check electrolytes if prolonged','Routine',0],
+  ['Monitoring','Strict Intake & Output + Daily Weight','Wet diapers','Routine',1],
+  ['Patient Care','Contact + Droplet Precautions','Per IPAC; cohort per local policy','Routine',1],
+  ['Medications','Acetaminophen','PO q4–6h PRN fever/discomfort (max 75 mg/kg/day)','Routine',1,{med:{perKg:15,unit:'mg',route:'PO',freq:'q4–6h PRN'},note:'Reference: 15 mg/kg/dose.'}],
+  ['Laboratory','Respiratory Viral PCR','ONLY if needed for cohorting/infection control (does not change management)','Routine',0]]},
+ {id:'esc',name:'Escalation (Moderate–Severe / Failure of Standard Therapy)',desc:'Per local HFNC protocol; involve PICU early if deteriorating',comps:[
+  ['Respiratory','Heated Humidified High-Flow Nasal Cannula','1–2 L/kg/min = {hfnc} L/min; FiO₂ to SpO₂ ≥90%; NPO/NG during HFNC per protocol','Urgent',0],
+  ['Laboratory','Capillary Blood Gas','Only if concern for respiratory failure','Urgent',0],
+  ['Imaging','Chest X-ray','Not routine: only if atypical course, severe disease or suspected complication','Routine',0],
+  ['Consults','PICU Consult','Rising FiO₂/flow, apnea, exhaustion, pH/pCO₂ deterioration','STAT',0]]},
+ {id:'dc',name:'Discharge Planning (Bronchiolitis)',desc:'',comps:[
+  ['Patient Care','Caregiver Education','Natural course 2–3 weeks; nasal suction; feeding; smoke-free home','Routine',1],
+  ['Patient Care','Return Precautions','Apnea, cyanosis, worsening breathing, poor intake (<50%), fewer wet diapers','Routine',1],
+  ['Consults','Primary Care Follow-up','Within 2–3 days of discharge','Routine',1]]}],
+ results:[
+  {cat:'Assessment',test:'SpO₂ RA awake (sustained)',val:'88%',flag:'L'},
+  {cat:'Assessment',test:'SpO₂ on 1 L/min NC',val:'94%; RR 52; retractions moderate'},
+  {cat:'Assessment',test:'Oral intake (first 8 h)',val:'~45% of maintenance; 1 wet diaper',flag:'L'},
+  {cat:'Microbiology',test:'Respiratory viral PCR (cohorting)',val:'RSV detected'},
+  {cat:'Assessment',test:'Day 2: SpO₂ RA awake',val:'91% after O₂ wean; RR 46; mild retractions'},
+  {cat:'Assessment',test:'Day 2: intake',val:'~70% of maintenance; 4 wet diapers'},
+  {cat:'Assessment',test:'Day 3: status',val:'SpO₂ 94% RA; feeding ~85%; mild work of breathing'}],
+ histLabel:'Past history / risk factors / immunizations',
+ hist:'Term SVD, no NICU. Not premature; no CHD, chronic lung disease or immunodeficiency (not high-risk). RSV prophylaxis (nirsevimab) received: __. Immunizations up to date: __. Smoke exposure: __.',
+ reason:'Moderate bronchiolitis with persistent hypoxemia (SpO₂ <90%) and reduced oral intake.',
+ exam:'General: alert, consolable __\nResp: RR __, retractions __, crackles/wheeze __, nasal flaring/grunting __\nHydration: mucous membranes __, fontanelle __, CRT __\nCVS: __\nENT: coryza __, otitis __',
+ course:'Admitted for oxygen (SpO₂ 88% RA) and hydration support. Supportive care with low-flow O₂, nasal suction and feeding support (NG/IV: __). No bronchodilators, steroids, antibiotics or CXR. Weaned to room air day __; feeding adequately day __.',
+ fu:'Primary care within 2–3 days. Return if apnea, blue colour, worsening breathing, or feeding less than half of usual.',
+ tpl:{reass:{name:'Bronchiolitis Daily Reassessment',f:[
+  ['Respiratory status',()=>vitalsTxt()+'\n'+resultsTxt(/SpO/)],
+  ['Hydration',()=>ioTxt()+'\n'+resultsTxt(/intake/i)],
+  ['Stewardship check',()=>'No salbutamol / epinephrine / steroids / antibiotics / CXR / routine labs unless specific indication documented: __'],
+  ['Discharge criteria',()=>'[ ] SpO₂ ≥90% RA awake\n[ ] Adequate oral intake (≥50–75% of usual)\n[ ] Improving work of breathing\n[ ] Caregivers confident']]}},
+ steps:[['Allergies reviewed','allergy'],['Admission orders signed','ord',/Admit to Pediatric Ward/],['Oxygen for SpO₂ <90%','ord',/Low-Flow Oxygen/],['Nasal suction + feeding plan','ord',/Nasal Saline|Oral Feeds/],['Precautions ordered','ord',/Precautions/],['No CXR/antibiotics/bronchodilators ordered','avoid',/Chest X-ray|Salbutamol|Antibiotic|Dexamethasone|Epinephrine/],['Reassessment note signed','note',/Reassessment/],['Discharge education','ord',/Caregiver Education/]],
+ dc:['SpO₂ ≥90% in room air while awake (and asleep per local policy)','Adequate oral intake; voiding normally','Improving work of breathing','No apnea in past 24–48 h','Caregiver education and return precautions','Primary care follow-up arranged']};
+
+/* ---------- 5. UTI ---------- */
+CASES.uti={id:'uti',title:'Febrile UTI, 14 mo (CPS 2026 stewardship)',guide:'uti',
+ pt:{name:'SIMTRAIN, LILY',mrn:'SIM-000005',fin:'SIM-UTI-001',sex:'Female',ageText:'14 months',ga:'No known GU anomaly',gaLabel:'Hx',wt:10,loc:'Peds ED Bed 2 (sim)',code:'Full Code',iso:'Routine practices'},
+ caseText:'Synthetic training case. 14-month-old previously healthy girl, fever up to 39.4 °C for 2 days without a source. Irritable, one episode of vomiting, drinking reasonably, wet diapers normal. No cough or rhinorrhea. Immunizations up to date. No prenatal hydronephrosis or prior UTI. Exam: well-appearing between fever spikes, HR 150, RR 28, T 39.2 °C, SpO₂ 99%; mild suprapubic tenderness; no meningism; ears and throat normal.',
+ vr:{temp:[36,38],hr:[90,150],rr:[22,40],spo2:[94,101]},vitals:[{m:30,temp:'39.2',hr:'150',rr:'28',spo2:'99',wob:'Nil',perf:'CRT <2 s',glu:''}],
+ problems:['Fever without source: suspected febrile UTI (pyelonephritis)','Toddler, not toilet trained: catheter specimen required','Tolerating oral fluids, well-appearing'],
+ plans:[
+ {id:'dx',name:'Febrile UTI — Diagnosis & Oral Therapy (CPS 2026)',desc:'Reliable urine specimen before antibiotics; oral cephalexin first-line if well and tolerating PO',comps:[
+  ['Laboratory','Urinalysis (dipstick + microscopy) — Catheter Specimen','STAT; collect BEFORE antibiotics. Bag urine for UA only, never for culture.','STAT',1],
+  ['Laboratory','Urine Culture — Catheter Specimen','Document method; significant growth ≥5×10⁷ CFU/L (catheter)','STAT',1],
+  ['Laboratory','Creatinine','Baseline renal function in febrile UTI/pyelonephritis','Routine',1],
+  ['Laboratory','Blood Culture','Only if ill-appearing, sepsis concern, or <2 months','Urgent',0],
+  ['Laboratory','CBC / CRP','Not routine; only if systemic illness or complicated course','Routine',0],
+  ['Medications','Cephalexin','PO q6h ×7–10 days (febrile UTI); reassess with culture at 48 h','Routine',1,{med:{perKg:25,unit:'mg',route:'PO',freq:'q6h'},note:'CPS 2026: 100 mg/kg/day ÷ QID for febrile UTI (50 mg/kg/day for cystitis).'}],
+  ['Medications','Amoxicillin-Clavulanate (alternative)','PO q8h — 40 mg/kg/day amoxicillin component ÷ TID','Routine',0,{med:{perKg:13.3,unit:'mg',route:'PO',freq:'q8h'}}],
+  ['Medications','Trimethoprim-Sulfamethoxazole (alternative)','PO q12h — 8 mg/kg/day TMP ÷ BID; check local resistance','Routine',0,{med:{perKg:4,unit:'mg TMP',route:'PO',freq:'q12h'}}],
+  ['Medications','Cefixime (reserve)','PO q12h — 8 mg/kg/day ÷ BID; reserve for high-resistance settings','Routine',0,{med:{perKg:4,unit:'mg',route:'PO',freq:'q12h'}}],
+  ['Medications','Acetaminophen','PO q4–6h PRN fever (max 75 mg/kg/day)','Routine',1,{med:{perKg:15,unit:'mg',route:'PO',freq:'q4–6h PRN'}}],
+  ['Medications','Ibuprofen','PO q6–8h PRN fever (if hydrated, normal renal function)','Routine',0,{med:{perKg:10,unit:'mg',route:'PO',freq:'q6–8h PRN'}}],
+  ['Patient Care','Oral Hydration','Encourage fluids; document intake/output','Routine',1]]},
+ {id:'iv',name:'Parenteral Therapy / Admission (if systemically ill or unable to take PO)',desc:'Switch to oral 48–72 h after adequate response',comps:[
+  ['Admission','Admit to Pediatric Ward','Ill-appearing, vomiting/unable to take PO, urosepsis concern, complicated UTI','Routine',0],
+  ['Patient Care','Peripheral IV','','Routine',0],
+  ['Medications','Gentamicin','IV once daily (preferred if no meningitis/sepsis concern); levels + creatinine if >48 h','Routine',0,{med:{perKg:6,unit:'mg',route:'IV',freq:'q24h'},note:'CPS 2026: 5–7.5 mg/kg/day once daily.'}],
+  ['Medications','Ceftriaxone','IV/IM once daily (non-CNS)','Routine',0,{med:{perKg:50,unit:'mg',route:'IV',freq:'q24h',alt:{label:'75 mg/kg/day (upper non-CNS dose)',perKg:75}},note:'CPS 2026: 50–75 mg/kg/day non-CNS; 100 mg/kg/day if CNS.'}],
+  ['Patient Care','IV-to-PO Switch Review','At 48–72 h when afebrile/improving and tolerating PO; choose oral agent by susceptibility','Routine',0]]},
+ {id:'fu',name:'Imaging & Follow-up (Stewardship)',desc:'',comps:[
+  ['Imaging','Renal and Bladder Ultrasound','Within 6 weeks (first febrile UTI, age <24 months); urgent if not improving/complicated','Routine',1],
+  ['Imaging','VCUG','Only if ultrasound abnormal (hydronephrosis, scarring, suspected high-grade VUR) or recurrent febrile UTI per guideline','Routine',0],
+  ['Patient Care','Culture Follow-up & De-escalation','Review culture/susceptibility at 24–48 h; narrow or stop if diagnosis not supported','Routine',1],
+  ['Patient Care','No Test-of-Cure Urine Culture','Avoid end-of-treatment cultures','Routine',1],
+  ['Consults','Primary Care Follow-up','Recheck in 48 h if still febrile; total 7–10 days therapy','Routine',1]]}],
+ results:[
+  {cat:'Urine',test:'Urinalysis (catheter)',val:'LE 2+, nitrite +, WBC 25/hpf, bacteria present',flag:'H'},
+  {cat:'Chemistry',test:'Creatinine',val:'24',unit:'µmol/L',ref:'15–35'},
+  {cat:'Microbiology',test:'Urine culture 24 h (catheter)',val:'≥10⁸ CFU/L gram-negative bacilli',flag:'H'},
+  {cat:'Microbiology',test:'Urine culture 48 h',val:'Escherichia coli ≥10⁸ CFU/L',flag:'H'},
+  {cat:'Microbiology',test:'Susceptibility',val:'Cephalexin S · Amoxicillin R · Amox-clav S · TMP-SMX S · Nitrofurantoin S · Gentamicin S'},
+  {cat:'Assessment',test:'48 h review',val:'Afebrile 24 h, eating and drinking well'},
+  {cat:'Imaging',test:'Renal & bladder US (week 3)',val:'Normal kidneys, no hydronephrosis, normal bladder'}],
+ histLabel:'Past history / meds / allergies / immunizations',
+ hist:'Term, healthy. No antenatal hydronephrosis, no prior UTI, normal stooling (constipation __). Allergies: __. Immunizations up to date. Recent antibiotics: none.',
+ reason:'Febrile UTI (suspected pyelonephritis) in a well-appearing 14-month-old tolerating oral fluids.',
+ exam:'General: well between fevers, hydration __\nAbdo: suprapubic tenderness __, CVA tenderness __, masses __\nGU: external genitalia __ (labial adhesions __)\nSpine: sacral dimple/hair tuft __\nENT/Resp/CVS/Neuro: __',
+ course:'Catheter UA positive; empiric oral cephalexin started. Culture: E. coli ≥10⁸ CFU/L, cephalexin susceptible: therapy continued (no change needed). Afebrile by 48 h. Total 7–10 days. RBUS: __.',
+ fu:'Primary care in 48 h if still febrile; complete 7–10 days; RBUS within 6 weeks; seek urine testing early with future unexplained fevers.',
+ tpl:{cx:{name:'Culture Follow-up & De-escalation',f:[
+  ['Specimen & method',()=>'Catheter specimen collected before antibiotics: __'],
+  ['Results',()=>resultsTxt(/Urin|culture|Suscept/)],
+  ['Diagnosis supported?',()=>'[ ] Yes: pyuria + significant growth (catheter ≥5×10⁷ CFU/L)\n[ ] No: stop antibiotics'],
+  ['Antibiotic decision',()=>'Current: '+medLine('Cephalexin')+'\n[ ] Continue (susceptible) — total 7–10 days\n[ ] Narrow/switch to __\n[ ] Stop'],
+  ['Imaging & follow-up',()=>'RBUS within 6 weeks (age <24 mo): ordered __. VCUG only if US abnormal. No test-of-cure culture.']]}},
+ steps:[['Allergies reviewed','allergy'],['Catheter UA + culture before antibiotics','ord',/Urine Culture/],['No bag culture / reliable specimen','ord',/Catheter Specimen/],['Oral cephalexin signed','ord',/^Cephalexin/],['First dose charted','mar',/Cephalexin/],['Culture reviewed (≥4 results)','res',4],['RBUS ordered','ord',/Ultrasound/],['Culture follow-up note signed','note',/Culture Follow-up/]],
+ dc:['Tolerating oral antibiotic and fluids','Culture/susceptibility reviewed and therapy matched','Total 7–10 days planned (febrile UTI)','RBUS within 6 weeks booked','Return precautions: persistent fever >48 h, vomiting, lethargy','Primary care follow-up arranged']};
+
+/* ===================== problem → order links ===================== */
+CASES.eos.px=[[/sepsis/i,/Vital Signs|Cardiorespiratory|Sepsis Screening|Peripheral IV|Blood Culture|CBC|CRP|Blood Gas|POC Glucose|^Ampicillin|^Gentamicin|Creatinine|Lumbar|Antibiotic Stop|Neonatology|Infectious/],
+ [/rupture|ROM/i,/Blood Culture|Sepsis Screening|Vital Signs|^Ampicillin|^Gentamicin$/],
+ [/hypotherm/i,/Thermoregulation|Vital Signs|Glucose/],
+ [/respiratory|hypoxemia/i,/Cardiorespiratory|Chest X-ray|Blood Gas|NPO|Notify/],
+ [/prenatal|serolog/i,/Maternal Serology|Hepatitis B|HBIG|HIV|Syphilis|Formula|Breastfeeding|Lactation|Social Work|Blood Group|Erythromycin/],
+ [/term|AGA/i,/Admit|Dosing Weight|Code Status|Condition|Notify|Infection Prevention|Vitamin K|Bilirubin|Newborn Screening|CCHD|Hearing|Daily Weight|Intake|Family/]];
+CASES.nrp.px=[[/depression|resuscitation/i,/Activate|Initial Steps|Positive Pressure|ECG|Advanced Airway|Compressions|UVC|Epinephrine|Normal Saline|Event Recorder/],
+ [/HIE|encephal|hypothermia/i,/Hypothermia Eligibility|Sarnat|Temperature Management|Admit to NICU|Blood Gas|Cord|CBC|Family/],
+ [/acidosis/i,/Cord|Blood Gas|Normal Saline/],
+ [/hypoglyc/i,/Glucose|D10W/],
+ [/term/i,/Admit to NICU|Family/]];
+CASES.asthma.px=[[/exacerbation/i,/Vital Signs|Pulse Oximetry|Salbutamol MDI 100|Ipratropium|Dexamethasone|Prednis|Antipyretic|Magnesium|Peripheral IV/],
+ [/hypoxemia/i,/^Oxygen|Pulse Oximetry|Blood Gas|PICU|Chest X-ray/],
+ [/viral|URI/i,/Antipyretic/],
+ [/poorly controlled|controller/i,/Inhaled Corticosteroid|Action Plan|Follow-up/]];
+CASES.bronch.px=[[/bronchiolitis/i,/Admit|Vital Signs|Pulse Oximetry|Nasal Saline|Precautions|Viral PCR|High-Flow|PICU|Caregiver|Return|Primary Care/],
+ [/hypoxemia/i,/Low-Flow|Pulse Oximetry|High-Flow|Blood Gas/],
+ [/intake|dehydration/i,/Oral Feeds|NG Feeds|IV Isotonic|Intake|Acetaminophen/],
+ [/previously healthy/i,/Caregiver|Return|Primary Care/]];
+CASES.uti.px=[[/UTI|pyelo|fever/i,/Urinalysis|Urine Culture|Creatinine|Blood Culture|Cephalexin|Amoxicillin|Trimethoprim|Cefixime|Acetaminophen|Ibuprofen|Ultrasound|VCUG|Culture Follow-up|Test-of-Cure|Primary Care/],
+ [/catheter|toilet/i,/Catheter Specimen/],
+ [/oral|well-appearing/i,/Oral Hydration|Cephalexin/],
+ [/ill|vomit|unable|sepsis|IV/i,/Admit to Pediatric|Peripheral IV|^Gentamicin|Ceftriaxone|IV-to-PO|Blood Culture/]];
+
+/* ===================== utilities ===================== */
+const LS='pcsim_peds_multi_v3';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const r1=n=>Math.round(n*10)/10, r2=n=>Math.round(n*100)/100;
+const fmt=t=>new Date(t).toLocaleString([], {month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+
+/* normalise component arrays */
+Object.values(CASES).forEach(c=>c.plans.forEach(p=>p.comps=p.comps.map(a=>Array.isArray(a)?Object.assign({cat:a[0],name:a[1],details:a[2],pri:a[3]||'Routine',def:!!a[4]},a[5]||{}):a)));
+
+let DB, S, view='pathway', ordFilter='Active+Pending', docTpl='hp', resCat='All';
+const CUR=()=>CASES[DB.cur];
+
+function ageStr(){if(S.pt.birth){const h=(Date.now()-new Date(S.pt.birth))/36e5;if(h<1)return Math.max(0,Math.round(h*60))+' min';if(h<48)return Math.floor(h)+' hours';return Math.floor(h/24)+' days'}return S.pt.ageText}
+
+/* ===================== state ===================== */
+function newState(id){const c=CASES[id],p=c.pt;
+ return {case:id,navStep:0,focus:'',pt:{name:p.name,mrn:p.mrn,fin:p.fin,sex:p.sex,birth:p.birthMin?new Date(Date.now()-p.birthMin*60e3).toISOString():null,ageText:p.ageText||'',ga:p.ga,gaLabel:p.gaLabel,wt:p.wt,bw:p.wt,loc:p.loc,attending:'Training Attending',allergy:'Not reviewed',code:p.code,iso:p.iso},
+ caseText:c.caseText,orders:[],mar:[],results:[],rel:0,
+ vitals:(c.vitals||[]).map(v=>Object.assign({t:Date.now()-v.m*60e3},v)),io:[],problems:c.problems.slice(),drafts:{},signed:[],log:[],dc:[]}}
+function save(){try{DB.st[DB.cur]=S;localStorage.setItem(LS,JSON.stringify(DB))}catch(e){}}
+function loadDB(){try{const x=JSON.parse(localStorage.getItem(LS));if(x&&x.st&&CASES[x.cur])return x}catch(e){}return null}
+function log(t){S.log.unshift({t:Date.now(),x:t})}
+function switchCase(id){if(!CASES[id])return;save();DB.cur=id;S=DB.st[id]||(DB.st[id]=newState(id));if(!['nav','pathway','print','docs','refs'].includes(view))view='pathway';docTpl='hp';resCat='All';save();render();toast('Case: '+CASES[id].title)}
+
+/* ===================== order logic ===================== */
+function hs(w){return w<=10?4*w:w<=20?40+2*(w-10):60+(w-20)}
+function fill(s){const w=S.pt.wt;return String(s).replace(/\{wt\}/g,w).replace(/\{rate60\}/g,r1(60*w/24)).replace(/\{hs\}/g,r1(hs(w))).replace(/\{hfnc\}/g,r1(w)+'–'+r1(Math.min(2*w,50)))}
+function medCalc(m,alt){const d=alt&&m.alt?Object.assign({},m,m.alt):m,w=S.pt.wt;let r;
+ if(d.band){const b=d.band.find(b=>b.lt==null||w<b.lt);r={dose:b.dose,basis:'weight band '+b.label+' (wt '+w+' kg)'}}
+ else if(d.fixed!=null)r={dose:d.fixed,basis:'fixed dose'};
+ else{let dose=d.perKg<0.1?Math.round(d.perKg*w*1000)/1000:d.perKg<1?r2(d.perKg*w):r1(d.perKg*w),basis=d.perKg+' '+d.unit+'/kg/dose × '+w+' kg';if(d.max&&dose>d.max){dose=d.max;basis+=' → capped at max '+d.max+' '+d.unit}r={dose,basis}}
+ return Object.assign(r,{unit:d.unit,route:d.route,freq:d.freq,conc:d.conc})}
+function mkOrder(planName,c){
+ const o={id:uid(),plan:planName||'Ad hoc',cat:c.cat,name:c.name,tplDetails:c.details,details:fill(c.details),priority:c.pri||'Routine',status:'Pending',start:'Now',created:Date.now(),note:c.note||'',dx:autoDx(c.name)};
+ if(c.med){o.medDef=c.med;o.alt=false;o.med=medCalc(c.med,false);o.verified=false}
+ return o}
+function activeNames(){return new Set(S.orders.filter(o=>o.status==='Pending'||o.status==='Ordered').map(o=>o.name))}
+function addComps(plan,idxs){const act=activeNames();let added=0,dup=[];
+ idxs.forEach(i=>{const c=plan.comps[i];if(act.has(c.name)){dup.push(c.name);return}S.orders.push(mkOrder(plan.name,c));added++});
+ log('PowerPlan '+plan.name+': '+added+' order(s) added'+(dup.length?' ('+dup.length+' duplicate skipped)':''));return {added,dup}}
+function loadBundle(){let tot=0,d=0;CUR().plans.forEach(p=>{const r=addComps(p,p.comps.map((c,i)=>c.def?i:-1).filter(i=>i>=0));tot+=r.added;d+=r.dup.length});
+ render();toast(tot+' pathway orders placed in Orders for Signature'+(d?' · '+d+' duplicates skipped':'')+'. Review, verify medications, then Sign.');go('sign')}
+function signAll(){const pend=S.orders.filter(o=>o.status==='Pending'),errs=[];
+ if(!(S.pt.wt>0.3&&S.pt.wt<150))errs.push('Dosing weight is not plausible.');
+ if(S.pt.allergy==='Not reviewed')errs.push('Allergies not reviewed (banner).');
+ pend.filter(o=>o.med&&!o.verified).forEach(o=>errs.push('Medication not verified: '+o.name));
+ if(errs.length){alert('Cannot sign:\n• '+errs.join('\n• '));return}
+ if(!confirm('Sign '+pend.length+' order(s)? Simulation only.'))return;const t=Date.now();
+ pend.forEach(o=>{o.status='Ordered';o.signed=t;log('Signed: '+o.name);if(o.med)scheduleMar(o,t)});save();render();toast('Orders signed (simulation). Medications posted to MAR.')}
+function sched(f){f=String(f||'');if(/prn/i.test(f))return {prn:1};let m=/q(\d+)\s*min\D*(\d+)/i.exec(f);if(m)return {int:+m[1]*60e3,n:+m[2]};m=/q(\d+)h/i.exec(f);if(m)return {int:+m[1]*36e5,n:Math.ceil(48/+m[1])};return {int:0,n:1}}
+function doseTxt(m){return m.dose+' '+m.unit+(m.conc?' ('+r2(m.dose/m.conc)+' mL of '+m.conc+' mg/mL)':'')+' '+m.route}
+function scheduleMar(o,t){const s=sched(o.med.freq);if(s.prn){S.mar.push({id:uid(),oid:o.id,name:o.name,dose:doseTxt(o.med),due:t,status:'PRN',prn:1});return}
+ for(let k=0;k<s.n;k++)S.mar.push({id:uid(),oid:o.id,name:o.name,dose:doseTxt(o.med),due:t+k*s.int,status:'Due'})}
+function dcOrder(id){const o=S.orders.find(x=>x.id===id);if(!o||!confirm('Discontinue '+o.name+'?'))return;o.status='Discontinued';S.mar.filter(m=>m.oid===id&&(m.status==='Due'||m.status==='PRN')).forEach(m=>m.status='Cancelled');log('Discontinued: '+o.name);save();render()}
+function completeOrder(id){const o=S.orders.find(x=>x.id===id);o.status='Completed';log('Completed: '+o.name);save();render()}
+function removeOrder(id){S.orders=S.orders.filter(o=>o.id!==id);save();render()}
+function verifyMed(id,v){S.orders.find(x=>x.id===id).verified=v;save()}
+function renewWeight(){S.orders.filter(o=>o.status==='Pending').forEach(o=>{if(o.tplDetails)o.details=fill(o.tplDetails);if(o.medDef){o.med=medCalc(o.medDef,o.alt);o.verified=false}})}
+function medLine(n){const o=S.orders.find(x=>x.name.startsWith(n)&&x.med&&x.status!=='Discontinued');return o?o.name+' '+doseTxt(o.med)+' '+o.med.freq+' ['+o.status+']':n+': not ordered'}
+
+/* ===================== dialogs ===================== */
+function dlg(title,body,foot){$('dlg').innerHTML=`<div class="dh"><span>${title}</span><button class="sm" onclick="closeDlg()">✕</button></div><div class="db">${body}</div><div class="df">${foot||'<button onclick="closeDlg()">Close</button>'}</div>`;if(!$('dlg').open)$('dlg').showModal()}
+function closeDlg(){$('dlg').close()}
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='background:#1f3d5c;color:#fff;padding:10px 14px;border-radius:4px;max-width:420px;box-shadow:0 2px 8px #0005';let w=$('toasts');if(!w){w=document.createElement('div');w.id='toasts';document.body.appendChild(w)}w.appendChild(d);while(w.children.length>3)w.firstChild.remove();setTimeout(()=>d.remove(),4200)}
+function medPrev(c){if(!c.med)return'';const m=medCalc(c.med,false);return `<div class="medcalc">${esc(doseTxt(m))} ${esc(m.freq)} <span class="muted">(${esc(m.basis)})</span></div>`}
+function openPlan(pid){const p=CUR().plans.find(x=>x.id===pid),act=activeNames();
+ dlg('PowerPlan: '+esc(p.name),`<p class="muted">${esc(p.desc)}</p><div class="row noprint" style="margin-bottom:6px"><button class="sm" onclick="planAll(true)">Select all</button><button class="sm" onclick="planAll(false)">Clear</button><button class="sm" onclick="planDefaults('${pid}')">Defaults</button></div>`+
+ p.comps.map((c,i)=>`<div class="comp"><input type="checkbox" class="pc" value="${i}" ${c.def&&!act.has(c.name)?'checked':''}><div><span class="tag">${esc(c.cat)}</span> <span class="cn">${esc(c.name)}</span> ${c.pri==='STAT'?'<span class="tag t-stat">STAT</span>':''} ${act.has(c.name)?'<span class="tag t-ord">already on profile</span>':''}<div class="cd">${esc(fill(c.details))}</div>${medPrev(c)}${c.note?`<div class="cx">${esc(c.note)}</div>`:''}</div></div>`).join(''),
+ `<button onclick="closeDlg()">Cancel</button><button class="pri" onclick="addPlanSel('${pid}')">Initiate → Orders for Signature</button>`)}
+function planAll(v){document.querySelectorAll('.pc').forEach(x=>x.checked=v)}
+function planDefaults(pid){const p=CUR().plans.find(x=>x.id===pid);document.querySelectorAll('.pc').forEach(x=>x.checked=p.comps[x.value].def)}
+function addPlanSel(pid){const p=CUR().plans.find(x=>x.id===pid),idx=[...document.querySelectorAll('.pc:checked')].map(x=>+x.value);if(!idx.length){alert('Select at least one component.');return}
+ const r=addComps(p,idx);closeDlg();save();render();toast(r.added+' order(s) added'+(r.dup.length?' · duplicates skipped: '+r.dup.join(', '):''))}
+function openAddOrder(){const all=[];CUR().plans.forEach(p=>p.comps.forEach((c,i)=>all.push({p:p.id,i,c,plan:p.name})));window._cat=all;
+ dlg('Add Order: search catalogue',`<div class="row"><input id="osq" placeholder="Search orders in this case's catalogue" style="flex:1" oninput="catSearch()"><button onclick="customOrder()">＋ Custom order</button></div><div id="catres" class="tw" style="margin-top:8px;max-height:60vh"></div>`);catSearch();setTimeout(()=>$('osq')&&$('osq').focus(),50)}
+function catSearch(){const q=($('osq').value||'').toLowerCase(),r=_cat.filter(x=>(x.c.name+' '+x.c.details+' '+x.c.cat+' '+x.plan).toLowerCase().includes(q));
+ $('catres').innerHTML=`<table><tr><th>Order</th><th>Category</th><th>PowerPlan</th><th></th></tr>${r.map(x=>`<tr><td><b>${esc(x.c.name)}</b><br><span class="muted">${esc(fill(x.c.details))}</span>${medPrev(x.c)}</td><td>${esc(x.c.cat)}</td><td class="muted">${esc(x.plan)}</td><td><button class="sm" onclick="addOne('${x.p}',${x.i})">＋ Add</button></td></tr>`).join('')}</table>`}
+function addOne(pid,i){const p=CUR().plans.find(x=>x.id===pid),r=addComps(p,[i]);save();render();toast(r.added?'Added: '+p.comps[i].name:'Already active: '+p.comps[i].name)}
+function customOrder(){dlg('Custom order',`<div class="fld"><label>Order name</label><input id="cn" style="width:100%"></div><div class="fld"><label>Category</label><select id="cc">${['Admission','Patient Care','Monitoring','Laboratory','Medications','Respiratory','Procedures','Imaging','Diet','Consults'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="fld"><label>Details</label><textarea id="cdt"></textarea></div><div class="fld"><label>Priority</label><select id="cp"><option>Routine</option><option>Urgent</option><option>STAT</option></select></div><p class="muted">Medication orders added here must be fully specified and verified before signing.</p>`,
+ `<button onclick="closeDlg()">Cancel</button><button class="pri" onclick="saveCustom()">Add to Orders for Signature</button>`)}
+function saveCustom(){const n=$('cn').value.trim(),d=$('cdt').value.trim();if(!n||!d){alert('Name and details required.');return}
+ const o={id:uid(),plan:'Ad hoc',cat:$('cc').value,name:n,details:d,priority:$('cp').value,status:'Pending',start:'Now',created:Date.now()};
+ if(o.cat==='Medications'){o.med={dose:'',unit:'',route:'',freq:'',basis:'custom'};o.verified=false}
+ S.orders.push(o);log('Custom order: '+n);closeDlg();save();render();if(o.med)modOrder(o.id)}
+function modOrder(id){const o=S.orders.find(x=>x.id===id),m=o.med;
+ dlg('Order details: '+esc(o.name),`<div class="fld"><label>Order details / special instructions</label><textarea id="md">${esc(o.details)}</textarea></div>
+ <div class="row"><div class="fld"><label>Priority</label><select id="mp">${['Routine','Urgent','STAT','Timed'].map(x=>`<option ${x===o.priority?'selected':''}>${x}</option>`).join('')}</select></div><div class="fld"><label>Start / collect</label><input id="ms" value="${esc(o.start)}"></div></div>
+ ${m?`<div class="warnbox">${esc(o.note||'Verify dose with formulary.')}</div>
+ ${o.medDef&&o.medDef.alt?`<label class="ck"><input type="checkbox" id="malt" ${o.alt?'checked':''} onchange="altToggle('${id}',this.checked)"> ${esc(o.medDef.alt.label)}</label>`:''}
+ <div class="row"><div class="fld"><label>Dose</label><input id="mdo" value="${esc(m.dose)}" size="8"></div><div class="fld"><label>Unit</label><input id="mu" value="${esc(m.unit)}" size="10"></div><div class="fld"><label>Route</label><input id="mr" value="${esc(m.route)}" size="14"></div><div class="fld"><label>Frequency</label><input id="mf" value="${esc(m.freq)}" size="12"></div></div>
+ <p class="muted" id="mbasis">Basis: ${esc(m.basis)} · Dosing weight ${S.pt.wt} kg</p>
+ <label class="ck"><input type="checkbox" id="mv" ${o.verified?'checked':''}> I independently verified drug, dose, route, interval, weight, allergies and protocol (simulation).</label>`:''}`,
+ `<button onclick="closeDlg()">Cancel</button><button class="pri" onclick="saveMod('${id}')">OK</button>`)}
+function altToggle(id,v){const o=S.orders.find(x=>x.id===id);o.alt=v;const m=medCalc(o.medDef,v);$('mdo').value=m.dose;$('mf').value=m.freq;$('mr').value=m.route;$('mbasis').textContent='Basis: '+m.basis;o._calc=m}
+function saveMod(id){const o=S.orders.find(x=>x.id===id);o.details=$('md').value;o.tplDetails=null;o.priority=$('mp').value;o.start=$('ms').value;
+ if(o.med){const base=o._calc||o.med;delete o._calc;o.med=Object.assign({},base,{dose:$('mdo').value.trim(),unit:$('mu').value.trim(),route:$('mr').value.trim(),freq:$('mf').value.trim()});
+  o.verified=$('mv').checked;if(o.verified&&(!o.med.dose||!o.med.unit||!o.med.route||!o.med.freq)){alert('Complete all medication fields.');o.verified=false;return}}
+ log('Modified: '+o.name);closeDlg();save();render()}
+
+/* ===================== documentation ===================== */
+function ordersBy(st){const cats={};S.orders.filter(o=>st.includes(o.status)).forEach(o=>{(cats[o.cat]=cats[o.cat]||[]).push(o)});
+ return Object.entries(cats).map(([c,a])=>c+':\n'+a.map(o=>'  - '+o.name+(o.med?' '+doseTxt(o.med)+' '+o.med.freq:'')+' ['+o.status+(o.priority==='STAT'?', STAT':'')+']').join('\n')).join('\n')||'  (no orders)'}
+function resultsTxt(re){const a=S.results.filter(r=>!re||re.test(r.test+' '+r.cat));return a.length?a.map(r=>'- '+r.test+': '+r.val+(r.unit?' '+r.unit:'')+(r.flag?' ('+r.flag+')':'')+' ['+fmt(r.t)+']').join('\n'):'- pending'}
+function vitalsTxt(){const v=S.vitals[S.vitals.length-1];return v?`T ${v.temp} °C, HR ${v.hr}, RR ${v.rr}, SpO₂ ${v.spo2}%; WOB: ${v.wob||'-'}; perfusion: ${v.perf||'-'} (${fmt(v.t)})`:'not recorded'}
+function ioTxt(){const t=Date.now()-24*36e5,a=S.io.filter(x=>x.t>t),sum=k=>a.filter(x=>x.type===k).reduce((s,x)=>s+(+x.ml||0),0),i=sum('Feed')+sum('IV')+sum('NG');
+ return `Intake last 24 h: ${i} mL (${r1(i/S.pt.wt)} mL/kg; maintenance ≈ ${S.pt.birth?Math.round(60*S.pt.wt)+' mL/day (60 mL/kg/day, day 1)':Math.round(hs(S.pt.wt)*24)+' mL/day (Holliday–Segar)'}) · voids ${a.filter(x=>x.type==='Void').length} · stools ${a.filter(x=>x.type==='Stool').length}`}
+function marTxt(){const g=S.mar.filter(m=>m.status==='Given');return g.length?g.map(m=>'- '+m.name+' '+m.dose+' at '+fmtT(m.gt)).join('\n'):'- none charted'}
+function probTxt(){return S.problems.map((p,i)=>(i+1)+'. '+p).join('\n')}
+const TPLC={};
+function TPL(){const c=CUR();if(TPLC[c.id])return TPLC[c.id];
+ const t={hp:{name:'Admission / ED Note (H&P)',f:[['Reason for admission/visit',()=>c.reason],['HPI',()=>S.caseText],[c.histLabel||'Past history',()=>c.hist],...(c.extraHp||[]),['Physical examination',()=>'Age '+ageStr()+' · Weight '+S.pt.wt+' kg. Vitals: '+vitalsTxt()+'\n'+c.exam+'\n[Document actual findings; do not assume normal]'],['Investigations',()=>resultsTxt()],['Assessment',probTxt],['Plan',()=>ordersBy(['Ordered','Pending'])+'\n\nGuideline: '+GUIDES[c.guide].t]]}};
+ Object.assign(t,c.tpl||{});
+ t.prog={name:'Daily Progress Note (SOAP)',f:[['Subjective / events',()=>'Overnight events: __. Feeding/intake: __. Caregiver concerns: __.'],['Objective',()=>'Weight '+S.pt.wt+' kg. '+vitalsTxt()+'\n'+ioTxt()+'\nExam: __'],['Results',()=>resultsTxt()],['Medications given',marTxt],['Assessment',probTxt],['Plan',()=>ordersBy(['Ordered'])]]};
+ t.dc={name:'Discharge Summary',f:[['Diagnoses',probTxt],['Hospital course',()=>c.course],['Results',()=>resultsTxt()],['Discharge medications',()=>ordersBy(['Ordered']).split('\n').filter(l=>/Medications|mg|mL|puffs/.test(l)).join('\n')||'__'],['Follow-up & return precautions',()=>c.fu]]};
+ t.fam={name:'Family Communication Note',f:[['Present',()=>'Caregiver(s): __. Interpreter: __.'],['Discussed',()=>'Diagnosis, tests, treatment plan, expected course and next review.'],['Questions / concerns',()=>'__'],['Plan agreed',()=>'__']]};
+ return TPLC[c.id]=t}
+function draft(k){if(!S.drafts[k])S.drafts[k]=Object.fromEntries(TPL()[k].f.map(([n,fn])=>[n,fn()]));return S.drafts[k]}
+function refreshField(k,i){const [n,fn]=TPL()[k].f[i];draft(k)[n]=fn();save();render()}
+function setField(k,i,v){draft(k)[TPL()[k].f[i][0]]=v;save()}
+function noteText(k){const d=draft(k),T=TPL()[k];return `${T.name.toUpperCase()} (SIMULATION, synthetic patient)\nCase: ${CUR().title}\nPatient: ${S.pt.name} · MRN ${S.pt.mrn} · Age ${ageStr()} · ${S.pt.gaLabel} ${S.pt.ga} · Wt ${S.pt.wt} kg\nAuthor: Training user · ${new Date().toLocaleString()}\n\n`+T.f.map(([n])=>n.toUpperCase()+':\n'+(d[n]||'[not documented]')).join('\n\n')}
+function signNote(k){if(!confirm('Sign this note (simulation)?'))return;S.signed.unshift({id:uid(),tpl:TPL()[k].name,t:Date.now(),text:noteText(k)});log('Signed note: '+TPL()[k].name);save();render();toast('Note signed (simulation)')}
+function resetDraft(k){if(!confirm('Rebuild this note from current chart data?'))return;delete S.drafts[k];save();render()}
+function viewNote(id){const n=S.signed.find(x=>x.id===id),g=`S.signed.find(x=>x.id==='${id}').text`;dlg(esc(n.tpl)+' · '+fmt(n.t),`<pre class="note">${esc(n.text)}</pre>`,`<button onclick="copyTxt(${g})">Copy</button><button onclick="dl('note.txt',${g},'text/plain')">Download .txt</button><button onclick="mail('${esc(n.tpl)}',${g})">Email</button><button onclick="closeDlg()">Close</button>`)}
+
+/* ===================== export / email ===================== */
+function dl(name,content,type){const u=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+function copyTxt(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied to clipboard'),()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('Copied')})}
+function mail(subj,body){let b=body;if(b.length>1800)b=b.slice(0,1800)+'\n…[truncated; attach exported .txt or .json for full content]';location.href='mailto:?subject='+encodeURIComponent('[SIMULATION] '+subj)+'&body='+encodeURIComponent(b)}
+function summaryText(){return `SIMULATION CASE SUMMARY (synthetic patient)\nCase: ${CUR().title}\n${S.pt.name} · ${S.pt.mrn} · Age ${ageStr()} · ${S.pt.wt} kg · Allergies: ${S.pt.allergy}\nGuideline: ${GUIDES[CUR().guide].t}\n\nPROBLEMS\n${probTxt()}\n\nORDERS\n${ordersBy(['Ordered','Pending','Completed'])}\n\nMEDICATIONS GIVEN\n${marTxt()}\n\nRESULTS\n${resultsTxt()}\n\nLATEST VITALS\n${vitalsTxt()}\n${ioTxt()}`}
+function emailSummary(){mail(CUR().title+' summary',summaryText())}
+function exportCase(){dl('PowerChart_sim_'+DB.cur+'_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(DB,null,1),'application/json');dl('PowerChart_sim_'+DB.cur+'_summary.txt',summaryText(),'text/plain')}
+function importCase(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.st||!CASES[x.cur])throw 0;DB=x;S=DB.st[DB.cur];save();render();toast('Cases imported')}catch(e){alert('Not a valid simulator file (v3).')}};r.readAsText(f);inp.value=''}
+function resetCase(){if(!confirm('Reset the CURRENT case ('+CUR().title+')? Its simulation data will be cleared.'))return;S=DB.st[DB.cur]=newState(DB.cur);view='provider';save();render()}
+
+/* ===================== results / vitals / MAR ===================== */
+function releaseNext(){const seq=CUR().results;if(S.rel>=seq.length){toast('All scripted results released.');return}const r=Object.assign({id:uid(),t:Date.now(),src:'Scripted',unit:'',ref:'',flag:''},seq[S.rel++]);S.results.push(r);log('Result: '+r.test);save();render()}
+function addResult(){const t=$('rt').value.trim(),v=$('rv').value.trim();if(!t||!v)return;S.results.push({id:uid(),t:Date.now(),cat:$('rc').value,test:t,val:v,unit:$('ru').value,ref:'',flag:$('rf').value,src:'Manual'});save();render()}
+function addVital(){const g=k=>$('v_'+k).value.trim();if(!g('temp')&&!g('hr')&&!g('rr')&&!g('spo2'))return;S.vitals.push({t:Date.now(),temp:g('temp'),hr:g('hr'),rr:g('rr'),spo2:g('spo2'),wob:g('wob'),perf:g('perf'),glu:g('glu')});log('Vitals charted');save();render()}
+function addIO(){const ty=$('io_t').value;S.io.push({t:Date.now(),type:ty,ml:/Feed|IV|NG/.test(ty)?$('io_ml').value:'',note:$('io_n').value});save();render()}
+function vflag(k,v){v=parseFloat(v);if(isNaN(v))return'';const R=CUR().vr[k];if(!R)return'';return v<R[0]?'L':v>R[1]?'H':''}
+function marGive(id,st){const m=S.mar.find(x=>x.id===id);if(m.prn){S.mar.push({id:uid(),oid:m.oid,name:m.name,dose:m.dose,due:Date.now(),status:'Given',gt:Date.now()});log('MAR PRN given: '+m.name)}else{m.status=st;m.gt=Date.now();log('MAR '+st+': '+m.name)}save();render()}
+
+/* ===================== NRP rehearsal ===================== */
+function nrpPanel(){return sec('NRP decision rehearsal (AHA/AAP 2025): not a timer',`<div class="row"><label>HR <input type="number" id="hr" value="80" style="width:70px"></label><label class="ck"><input type="checkbox" id="apnea"> Apnea / gasping</label><label class="ck"><input type="checkbox" id="ppv"> ≥30 s ventilation that moves the chest (ideally via advanced airway)</label><label class="ck"><input type="checkbox" id="cpr"> ≥60 s coordinated compressions + ventilation</label><button class="pri" onclick="nrp()">Next step</button></div><p id="nrpout" class="warnbox">Enter findings and press Next step.</p>`)}
+function nrp(){const hr=+$('hr').value,ppv=$('ppv').checked,cpr=$('cpr').checked;
+ const t=hr<60&&ppv&&cpr?'HR <60 after 60 s compressions: give IV/IO epinephrine '+(Math.round(0.02*S.pt.wt*1000)/1000)+' mg (0.02 mg/kg; range 0.01–0.03) = '+r2(0.2*S.pt.wt)+' mL of 0.1 mg/mL; continue 3:1, FiO₂ 1.0; repeat q3–5 min; consider volume 10 mL/kg; check airway/ventilation.':
+ hr<60&&ppv?'HR <60 despite 30 s effective ventilation: secure advanced airway if not done, start 3:1 compressions, increase FiO₂ to 1.0, ECG monitoring, prepare UVC.':
+ hr<100||$('apnea').checked?'Start/optimize PPV within the first minute (21% O₂ if ≥35 wk). Check chest movement; corrective steps; ECG + preductal SpO₂; reassess HR after 15–30 s.':
+ 'HR ≥100 and breathing: supportive care; titrate O₂ to preductal SpO₂ targets; CPAP if laboured breathing; post-resuscitation monitoring.';
+ $('nrpout').textContent=t;log('NRP rehearsal: '+t.slice(0,80))}
+
+
+/* ===================== problem-based ordering, one order at a time ===================== */
+let selProb=0, W=null;
+function catalogAll(){const a=[];CUR().plans.forEach(p=>p.comps.forEach((c,i)=>a.push({p,c,i})));return a}
+function ordersForProblem(txt){const all=catalogAll(),rules=(CUR().px||[]).filter(r=>r[0].test(txt));let hit=[];
+ if(rules.length)hit=all.filter(x=>rules.some(r=>r[1].test(x.c.name)));
+ if(!hit.length){const stop=['with','from','risk','acute','suspected','known','previously','infant','child'];const kw=txt.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3&&!stop.includes(w));const SYN={dehydrat:'fluid feed intake npo isotonic d10w',hypoglyc:'glucose d10w',fever:'acetaminophen ibuprofen culture',jaundice:'bilirubin',hyperbili:'bilirubin',apnea:'monitor oximetry',hypoxem:'oxygen oximetry',feeding:'feed formula diet lactation',seizure:'neuro sarnat',pain:'acetaminophen',infection:'culture',wheez:'salbutamol oxygen'};Object.entries(SYN).forEach(([k,v])=>{if(txt.toLowerCase().includes(k))kw.push(...v.split(' '))});hit=all.filter(x=>kw.some(k=>(x.c.name+' '+x.c.details).toLowerCase().includes(k)))}
+ return hit}
+function autoDx(name){const px=CUR().px||[];for(const p of S.problems){if(px.some(r=>r[0].test(p)&&r[1].test(name)))return p}return ''}
+function orderStatus(name){const o=S.orders.filter(x=>x.name===name&&x.status!=='Discontinued').pop();return o?o.status:''}
+function pxAll(v){document.querySelectorAll('.px').forEach(x=>x.checked=v)}
+function pxDefaults(){const h=ordersForProblem(S.problems[selProb]);document.querySelectorAll('.px').forEach(x=>{const it=h[+x.value];x.checked=it.c.def&&!orderStatus(it.c.name)})}
+function pxSelected(){const h=ordersForProblem(S.problems[selProb]);return [...document.querySelectorAll('.px:checked')].map(x=>h[+x.value])}
+function pxAddQuick(){const sel=pxSelected();if(!sel.length){alert('Select at least one order.');return}const act=activeNames();let n=0;
+ sel.forEach(x=>{if(act.has(x.c.name))return;const o=mkOrder(x.p.name,x.c);o.dx=S.problems[selProb];S.orders.push(o);n++});log('Problem "'+S.problems[selProb]+'": '+n+' order(s) added');save();render();toast(n+' order(s) added to Orders for Signature')}
+function startTurn(){const sel=pxSelected();if(!sel.length){alert('Select at least one order.');return}startTurnList(sel,S.problems[selProb],false)}
+function startTurnList(sel,dx,nav){W={mode:'new',dx,nav,items:sel.map(x=>{const o=mkOrder(x.p.name,x.c);if(dx)o.dx=dx;return {o,state:'todo'}}),i:0};turnRender()}
+function startPendingTurn(){const p=S.orders.filter(o=>o.status==='Pending');if(!p.length){toast('No pending orders.');return}
+ W={mode:'pend',items:p.map(o=>({o:JSON.parse(JSON.stringify(o)),state:'todo'})),i:0};turnRender()}
+function turnRender(){const it=W.items[W.i],o=it.o,m=o.med,N=W.items.length,dup=W.mode==='new'&&it.state!=='added'&&activeNames().has(o.name);
+ const chips=W.items.map((x,k)=>`<span class="tag ${x.state==='added'||x.state==='saved'?'t-ord':x.state==='skipped'||x.state==='removed'?'t-dc':k===W.i?'t-stat':''}" style="cursor:pointer" onclick="W.i=${k};turnRender()" title="${esc(x.o.name)}">${k+1}</span>`).join(' ');
+ const body=`<div class="row" style="margin-bottom:8px;flex-wrap:wrap">${chips}</div>
+ ${W.dx?`<div class="muted">Diagnosis / problem: <b>${esc(W.dx)}</b></div>`:''}
+ <h3 style="margin:6px 0;color:#13385c">${esc(o.name)} <span class="tag">${esc(o.cat)}</span> ${o.priority==='STAT'?'<span class="tag t-stat">STAT</span>':''}</h3>
+ <div class="muted">PowerPlan: ${esc(o.plan)}</div>
+ ${dup?`<div class="warnbox">This order is already on the profile (${esc(orderStatus(o.name))}). Skip it unless you want a duplicate.</div>`:''}
+ <div class="fld" style="margin-top:6px"><label>Order details / special instructions</label><textarea id="tw_d">${esc(o.details)}</textarea></div>
+ <div class="row"><div class="fld"><label>Priority</label><select id="tw_p">${['Routine','Urgent','STAT','Timed'].map(x=>`<option ${x===o.priority?'selected':''}>${x}</option>`).join('')}</select></div><div class="fld"><label>Start / collect</label><input id="tw_s" value="${esc(o.start)}"></div>
+ <div class="fld"><label>Diagnosis link</label><select id="tw_dx"><option value="">(none)</option>${S.problems.map(p=>`<option ${p===(o.dx||'')?'selected':''}>${esc(p)}</option>`).join('')}</select></div></div>
+ ${m?`<div class="warnbox">${esc(o.note||'Verify dose with formulary.')}</div>
+ ${o.medDef&&o.medDef.alt?`<label class="ck"><input type="checkbox" ${o.alt?'checked':''} onchange="twAlt(this.checked)"> ${esc(o.medDef.alt.label)}</label>`:''}
+ <div class="row"><div class="fld"><label>Dose</label><input id="tw_do" value="${esc(m.dose)}" size="8"></div><div class="fld"><label>Unit</label><input id="tw_u" value="${esc(m.unit)}" size="10"></div><div class="fld"><label>Route</label><input id="tw_r" value="${esc(m.route)}" size="14"></div><div class="fld"><label>Frequency</label><input id="tw_f" value="${esc(m.freq)}" size="12"></div></div>
+ <p class="muted" id="tw_b">Basis: ${esc(m.basis)} · Dosing weight ${S.pt.wt} kg${m.conc?' · '+m.conc+' mg/mL':''}</p>
+ <label class="ck"><input type="checkbox" id="tw_v" ${o.verified?'checked':''}> I independently verified drug, dose, route, interval, weight, allergies and protocol (simulation).</label>`:''}`;
+ const foot=`<span class="muted" style="margin-right:auto">Order ${W.i+1} of ${N}</span>${W.i>0?'<button onclick="turnBack()">◀ Back</button>':''}`+
+ (W.mode==='new'?`<button onclick="turnSkip()">Skip</button><button class="pri" onclick="turnCommit()">${it.state==='added'?'Update':'Add'} &amp; next ▶</button>`:`<button onclick="turnRemove()">Remove order</button><button onclick="turnSkip()">Leave as is</button><button class="pri" onclick="turnCommit()">Save &amp; next ▶</button>`)+
+ `<button onclick="turnSummary()">Finish</button>`;
+ dlg((W.mode==='new'?'Problem-based ordering':'Complete pending orders')+' · one at a time',body,foot)}
+function twAlt(v){const o=W.items[W.i].o;o.alt=v;const m=medCalc(o.medDef,v);o.med=Object.assign({},o.med,m);$('tw_do').value=m.dose;$('tw_f').value=m.freq;$('tw_r').value=m.route;$('tw_b').textContent='Basis: '+m.basis}
+function turnRead(){const o=W.items[W.i].o;const d=$('tw_d').value;if(d!==o.details)o.tplDetails=null;o.details=d;o.priority=$('tw_p').value;o.start=$('tw_s').value;o.dx=$('tw_dx').value;
+ if(o.med){o.med=Object.assign({},o.med,{dose:$('tw_do').value.trim(),unit:$('tw_u').value.trim(),route:$('tw_r').value.trim(),freq:$('tw_f').value.trim()});o.verified=$('tw_v').checked;
+  if(o.verified&&(!o.med.dose||!o.med.unit||!o.med.route||!o.med.freq)){alert('Complete all medication fields.');return false}
+  if(!o.verified&&!confirm('Medication not verified yet. It must be verified before signing. Continue?'))return false}
+ return true}
+function turnCommit(){if(!turnRead())return;const it=W.items[W.i],c=JSON.parse(JSON.stringify(it.o)),k=S.orders.findIndex(x=>x.id===c.id);
+ if(k>=0)S.orders[k]=c;else S.orders.push(c);it.state=W.mode==='new'?'added':'saved';log((W.mode==='new'?'Added':'Completed details')+': '+c.name+(c.dx?' (Dx: '+c.dx+')':''));save();turnNext()}
+function turnSkip(){const it=W.items[W.i];if(it.state==='todo')it.state='skipped';turnNext()}
+function turnRemove(){const it=W.items[W.i];S.orders=S.orders.filter(x=>x.id!==it.o.id);it.state='removed';log('Removed: '+it.o.name);save();turnNext()}
+function turnBack(){W.i=Math.max(0,W.i-1);turnRender()}
+function turnNext(){W.i++;render();if(W.i>=W.items.length)turnSummary();else turnRender()}
+function turnSummary(){const lab={added:'✅ Added',saved:'✅ Saved',skipped:'– Skipped',removed:'✖ Removed',todo:'• Not reviewed'};render();
+ const unv=S.orders.filter(o=>o.status==='Pending'&&o.med&&!o.verified).length;
+ dlg('Summary'+(W.dx?' · '+esc(W.dx):''),`<table><tr><th>#</th><th>Order</th><th>Result</th></tr>${W.items.map((x,k)=>`<tr><td>${k+1}</td><td>${esc(x.o.name)}${x.o.med?'<br><span class="muted">'+esc(doseTxt(x.o.med)+' '+x.o.med.freq)+'</span>':''}</td><td>${lab[x.state]}</td></tr>`).join('')}</table>${unv?`<div class="warnbox">${unv} pending medication(s) still unverified.</div>`:''}`,
+ `<button onclick="W.i=0;turnRender()">◀ Review again</button>${W.nav?'<button class="pri" onclick="closeDlg();navGo(S.navStep+1)">Next step ▶</button>':''}<button onclick="closeDlg();go('sign')">Orders for Signature</button><button class="ok" onclick="closeDlg();signAll()">✔ Sign all pending</button>`)}
+
+
+
+const GROUPS=[['Newborn',['nrp','eos']],['Infant / Child',['bronch','asthma','uti']]];
+function pathOptions(){return GROUPS.map(([g,ids])=>`<optgroup label="${g}">${ids.map(id=>`<option value="${id}" ${id===DB.cur?'selected':''}>${esc(CASES[id].title)}</option>`).join('')}</optgroup>`).join('')}
+function setFocus(v){S.focus=v;S.navStep=S.navStep||0;log(v?'Navigator focus: '+v:'Navigator focus: all problems');save();render()}
+function focusNames(){return S.focus?new Set(ordersForProblem(S.focus).map(x=>x.c.name)):null}
+
+/* ===================== Navigator (step-by-step, PowerChart-style) ===================== */
+const NAVSTEPS=[
+ {k:'pao',t:'PAO / Admission',cats:['Admission','Patient Care','Monitoring'],how:['Open the patient chart, then Menu: <b>Orders</b>.','Click <b>+ Add</b> on the Orders toolbar.','Type <b>PAO</b> (or the admission order set name) in the search box and select the PowerPlan, e.g. <i>PAO Patient Admission Orders</i>.','The PowerPlan opens with pre-checked components. Confirm admit-to, service, level of care, attending, code status, notify-physician parameters and nursing/monitoring orders; untick what does not apply.','Complete the <span style="background:#fff59d">yellow (required)</span> fields in Order Details for each component.','Click <b>Initiate</b>. Orders wait in <b>Orders for Signature</b>; do not sign yet, keep adding.']},
+ {k:'lab',t:'Laboratory',cats:['Laboratory'],how:['<b>+ Add</b>, then type the test (e.g. <i>blood culture</i>, <i>CBC</i>, <i>urinalysis</i>) or open the lab section of the PowerPlan.','Pick the order sentence that fits (STAT / Routine / Timed; nurse- or lab-collect).','Order Details: priority, collection date/time, specimen type/source, special instructions (e.g. <i>before antibiotics</i>, <i>≥1 mL</i>, <i>catheter specimen</i>).','Associate the diagnosis (Dx) when prompted.','Repeat for each test; they accumulate in Orders for Signature.']},
+ {k:'med',t:'Medications',cats:['Medications'],how:['Check the <b>dosing weight</b> and <b>allergies</b> in the banner first.','<b>+ Add</b>, type the drug name, then choose an order sentence (route/frequency) or build it.','Order Details: dose + unit, route, frequency, first dose (STAT/NOW), duration, PRN indication.','Respond to Discern alerts (allergy, duplicate, dose range); override only with a documented reason.','After signing, pharmacy verifies and the dose appears on the MAR.']},
+ {k:'diet',t:'Feeding / Diet & Fluids',cats:['Diet'],how:['<b>+ Add</b>, then type <i>diet</i>, <i>formula</i>, <i>breast milk</i>, <i>NPO</i> or the IV fluid name.','Diet: type, volume/frequency, caloric density, feeding route (PO/NG).','IV fluids: solution, rate (mL/h), additives; recheck maintenance against weight.','Keep only one active diet: discontinue the old one when changing (e.g. NPO to formula).']},
+ {k:'img',t:'Imaging, Respiratory & Procedures',cats:['Imaging','Respiratory','Procedures'],how:['<b>+ Add</b>, then type <i>XR Chest</i>, <i>US Renal Bladder</i>, <i>oxygen</i>, <i>high flow</i>, <i>lumbar puncture</i>.','Imaging needs a reason for exam, transport (portable) and priority.','Respiratory: device, flow/FiO₂, SpO₂ target, weaning parameters.','Procedures: timing, consent and sedation in special instructions.']},
+ {k:'con',t:'Consults & Communication',cats:['Consults'],how:['<b>+ Add</b>, then type <i>Consult to …</i> (Social Work, Lactation, ID, PICU).','Fill reason for consult, urgency and callback number.','Communication orders (notify/family update) carry parameters in special instructions.']},
+ {k:'sign',t:'Review & Sign',cats:null,how:['Open <b>Orders for Signature</b> (count shown on the toolbar).','Review every order: Dx association, details, duplicates, missing required fields.','Medications: verify dose against weight and formulary.','Click <b>Sign</b>, then <b>Refresh</b>. Orders change to <i>Ordered</i>; medications post to the MAR.']},
+ {k:'doc',t:'Documentation: final report',cats:null,how:['Menu: <b>Documentation</b>, then <b>+ Add</b>, then choose the note type (Admission H&P / Progress Note) or Dynamic Documentation.','Pull in auto-text (vitals, results, orders, problems), then edit: never keep defaults you did not assess.','<b>Sign/Submit</b>; forward for cosign if required.']}];
+function navComps(st){const out=[],F=focusNames();if(!st.cats)return out;st.cats.forEach(cat=>CUR().plans.forEach(p=>p.comps.forEach((c,i)=>{if(c.cat===cat&&(!F||F.has(c.name)))out.push({p,c,i})})));return out}
+function navCount(st){const n=navComps(st);return [n.filter(x=>orderStatus(x.c.name)).length,n.length]}
+function navGo(i){S.navStep=Math.max(0,Math.min(NAVSTEPS.length-1,i));save();go('nav')}
+function navSel(){const st=NAVSTEPS[S.navStep||0],n=navComps(st);return [...document.querySelectorAll('.nx:checked')].map(x=>n[+x.value])}
+function navAll(v){document.querySelectorAll('.nx').forEach(x=>x.checked=v)}
+function navTurn(){const sel=navSel();if(!sel.length){alert('Select at least one order (or press Next step).');return}startTurnList(sel,'',true)}
+function navQuick(){const sel=navSel(),act=activeNames();let n=0;sel.forEach(x=>{if(act.has(x.c.name))return;S.orders.push(mkOrder(x.p.name,x.c));n++});log('Navigator '+NAVSTEPS[S.navStep].t+': '+n+' order(s) added');save();render();toast(n+' order(s) added')}
+function navReport(){const c=CUR(),L=[];
+ L.push('ADMISSION DOCUMENTATION & ORDER REPORT (SIMULATION, synthetic patient)');
+ L.push('Case: '+c.title+'\nPatient: '+S.pt.name+' · MRN '+S.pt.mrn+' · FIN '+S.pt.fin+' · Age '+ageStr()+' · '+S.pt.gaLabel+' '+S.pt.ga+' · Dosing wt '+S.pt.wt+' kg · Allergies: '+S.pt.allergy+'\nLocation: '+S.pt.loc+' · Code: '+S.pt.code+' · Isolation: '+S.pt.iso+'\nAuthor: Training user · '+new Date().toLocaleString()+'\nGuideline: '+GUIDES[c.guide].t+' ('+GUIDES[c.guide].src+')');
+ L.push('HISTORY OF PRESENTING ILLNESS\n'+S.caseText);
+ L.push((c.histLabel||'PAST HISTORY').toUpperCase()+'\n'+c.hist);
+ L.push('VITALS / I&O\n'+vitalsTxt()+'\n'+ioTxt());
+ L.push('PROBLEMS / DIAGNOSES\n'+probTxt());
+ NAVSTEPS.filter(s=>s.cats).forEach((s,i)=>{const os=S.orders.filter(o=>s.cats.includes(o.cat)&&o.status!=='Discontinued');
+  L.push((i+1)+'. ORDERS: '+s.t.toUpperCase()+'\n'+(os.length?os.map(o=>'  - '+o.name+(o.med?': '+doseTxt(o.med)+' '+o.med.freq+' ('+o.med.basis+')'+(o.verified?' [verified]':' [NOT verified]'):'')+'\n      '+o.details+' | '+o.priority+' | '+o.status+(o.dx?' | Dx: '+o.dx:'')).join('\n'):'  - none')) });
+ const dc=S.orders.filter(o=>o.status==='Discontinued');if(dc.length)L.push('DISCONTINUED\n'+dc.map(o=>'  - '+o.name).join('\n'));
+ L.push('MEDICATION ADMINISTRATION (MAR)\n'+marTxt());
+ L.push('RESULTS\n'+resultsTxt());
+ L.push('ASSESSMENT & PLAN BY PROBLEM\n'+S.problems.map((p,i)=>{const os=S.orders.filter(o=>o.dx===p&&o.status!=='Discontinued');return (i+1)+'. '+p+'\n'+(os.length?os.map(o=>'   • '+o.name+' ['+o.status+']').join('\n'):'   • plan: __')}).join('\n'));
+ const pend=S.orders.filter(o=>o.status==='Pending'),unv=pend.filter(o=>o.med&&!o.verified),miss=c.steps.filter(s=>!stepDone(s)).map(s=>s[0]);
+ L.push('OUTSTANDING ITEMS\n'+(pend.length?'  - '+pend.length+' order(s) not yet signed\n':'')+(unv.length?'  - Unverified medication(s): '+unv.map(o=>o.name).join(', ')+'\n':'')+(miss.length?'  - Checklist not complete: '+miss.join('; '):'  - Checklist complete'));
+ L.push('Signature: ____________ (simulation; not a legal record)');
+ return L.join('\n\n')}
+function navSign(){const t=$('navrep').value;S.signed.unshift({id:uid(),tpl:'Navigator Report: Admission documentation & orders',t:Date.now(),text:t});log('Signed Navigator report');save();render();toast('Final report signed (simulation)')}
+function vNav(){if(S.focus&&!S.problems.includes(S.focus))S.focus='';const st=NAVSTEPS[S.navStep||0],si=S.navStep||0;
+ const chips=NAVSTEPS.map((s,i)=>{const c=s.cats?navCount(s):null,done=c&&c[1]&&c[0]>0;return `<button class="${i===si?'pri':''}" onclick="navGo(${i})" style="margin:2px">${done?'✅':i===si?'▶':'○'} ${i+1}. ${esc(s.t)}${c?` <span class="muted" style="${i===si?'color:#dfe':''}">${c[0]}/${c[1]}</span>`:''}</button>`}).join('');
+ const how=sec('How to order this in PowerChart',`<ol style="margin:0 0 0 18px;padding:0;line-height:1.55">${st.how.map(x=>`<li>${x}</li>`).join('')}</ol><p class="muted" style="margin-top:6px">Typical PowerChart workflow; your site's build and order names may differ.</p>`);
+ let right='';
+ if(st.cats){const n=navComps(st);
+  right=sec('Step '+(si+1)+': '+esc(st.t)+' · '+esc(CUR().title),n.length?`<div class="row noprint" style="margin-bottom:6px"><button class="sm" onclick="navAll(true)">Select all</button><button class="sm" onclick="navAll(false)">Clear</button><span class="muted">Ticked = pathway default not yet ordered</span></div><div class="tw"><table><tr><th></th><th>Order</th><th>Details</th><th>On profile</th></tr>${n.map((x,k)=>{const s=orderStatus(x.c.name);return `<tr><td><input type="checkbox" class="nx" value="${k}" ${x.c.def&&!s?'checked':''}></td><td><b>${esc(x.c.name)}</b> ${x.c.pri==='STAT'?'<span class="tag t-stat">STAT</span>':''}<br><span class="muted">${esc(x.c.cat)} · ${esc(x.p.name)}</span>${autoDx(x.c.name)?`<br><span class="tag">Dx: ${esc(autoDx(x.c.name))}</span>`:''}</td><td>${esc(fill(x.c.details))}${medPrev(x.c)}${x.c.note?`<div class="cx">${esc(x.c.note)}</div>`:''}</td><td>${s?stTag(s):'<span class="muted">—</span>'}</td></tr>`}).join('')}</table></div>
+  <div class="row" style="margin-top:8px"><button class="pri" onclick="navTurn()">▶ Enter selected one at a time</button><button onclick="navQuick()">＋ Add selected without review</button></div>`:'<p class="muted">No orders of this type in this case. Go to the next step.</p>')}
+ else if(st.k==='sign'){const p=S.orders.filter(o=>o.status==='Pending');right=sec('Step 7: Review & Sign',`${S.pt.allergy==='Not reviewed'?'<div class="errbox">Allergies not reviewed: update the banner.</div>':''}`+orderRows(p,'sign')+`<div class="row" style="margin-top:8px"><button class="pri" onclick="startPendingTurn()" ${p.length?'':'disabled'}>▶ Review each order one at a time</button><button class="ok" onclick="signAll()" ${p.length?'':'disabled'}>✔ Sign (${p.length})</button></div>`)}
+ else{right=sec('Step 8: Final report (documentation)',`<p class="muted"><button class="sm pri" onclick="go('docs')">⟳ Reformat note</button> <button class="sm pri" onclick="go('print')">🖨 Print tab</button> Built from the chart: patient, HPI, problems, every order grouped by navigator step (with doses and Dx links), MAR, results and outstanding items. Edit before signing.</p><textarea id="navrep" style="min-height:55vh;font:12px Consolas,monospace">${esc(navReport())}</textarea>`,`<button class="sm" onclick="$('navrep').value=navReport()">↻ Regenerate</button><button class="sm" onclick="copyTxt($('navrep').value)">Copy</button><button class="sm" onclick="dl('Navigator_report_'+DB.cur+'.txt',$('navrep').value,'text/plain')">.txt</button><button class="sm" onclick="mail('Navigator report: '+CUR().title,$('navrep').value)">Email</button><button class="sm" onclick="dlg('Print preview','<pre class=&quot;note&quot; style=&quot;max-height:none&quot;>'+esc($('navrep').value)+'</pre>');setTimeout(()=>window.print(),200)">Print</button><button class="sm ok" onclick="navSign()">✔ Sign report</button>`)}
+ const F=S.focus||'',tot=NAVSTEPS.filter(s=>s.cats).reduce((n,s)=>n+navComps(s).length,0);
+ const hdr=`<div class="row" style="gap:14px;margin-bottom:8px;align-items:flex-end"><div><label class="muted" style="display:block;font-weight:700">1 · Pathway</label><select style="font-weight:700;min-width:300px" onchange="switchCase(this.value)">${pathOptions()}</select></div>
+ <div><label class="muted" style="display:block;font-weight:700">2 · Disease / problem focus</label><select style="min-width:300px" onchange="setFocus(this.value)"><option value="">All problems: full pathway</option>${S.problems.map(p=>`<option ${p===F?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
+ <div class="tag" style="padding:6px 10px;font-size:12px">${esc(S.pt.name)} · ${ageStr()} · ${S.pt.wt} kg · ${esc(GUIDES[CUR().guide].t.split(':')[0])}</div><div class="tag t-ord" style="padding:6px 10px;font-size:12px">${tot} relevant orders${F?' for this problem':''}</div></div>
+ ${F?`<div class="warnbox">Showing only orders relevant to <b>${esc(F)}</b>. Choose "All problems" to see the full pathway.</div>`:''}`;
+ return sec('Step-by-step ordering: '+esc(CUR().title),`<div class="row" style="margin-bottom:8px"><span class="tag" style="padding:5px 9px">Pathway: ${esc(CUR().title)}</span><span class="tag" style="padding:5px 9px">Focus: ${esc(F||'All problems')}</span><span class="tag t-ord" style="padding:5px 9px">${tot} relevant orders</span><button class="sm" onclick="go('pathway')">Change pathway/problem</button></div>${F?`<div class="warnbox">Showing only orders relevant to <b>${esc(F)}</b>.</div>`:''}`+`<div class="row" style="flex-wrap:wrap">${chips}</div>`)+`<div class="split" style="grid-template-columns:minmax(260px,1fr) 2fr"><div>${how}</div><div>${right}</div></div>`+
+ `<div class="row noprint" style="justify-content:space-between"><button ${si?'':'disabled'} onclick="navGo(${si-1})">◀ Previous step</button><span class="muted">Pending: ${S.orders.filter(o=>o.status==='Pending').length} · Signed: ${S.orders.filter(o=>o.status==='Ordered').length}</span>${si<NAVSTEPS.length-1?`<button class="pri" onclick="navGo(${si+1})">Next step ▶ ${esc(NAVSTEPS[si+1].t)}</button>`:''}</div>`}
+
+
+/* ===================== Reformat: full chart → structured summary ===================== */
+const RF={
+ newborn:{name:'Newborn Admission/Discharge (form)'},
+ pedadm:{name:'Pediatric Admission Summary'},
+ sbar:{name:'SBAR Handover'},
+ dcs:{name:'Discharge Summary (concise)'}};
+function rfDate(d){const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];d=new Date(d);return d.getFullYear()+'-'+m[d.getMonth()]+'-'+String(d.getDate()).padStart(2,'0')}
+function ordOn(re){return S.orders.find(o=>re.test(o.name)&&o.status!=='Discontinued'&&o.status!=='Pending')}
+function givenOf(re){return S.mar.filter(m=>m.status==='Given'&&re.test(m.name))}
+function resOf(re){return S.results.filter(r=>re.test(r.test+' '+r.cat))}
+function examFromNotes(){const d=S.drafts.hp||{};const k=Object.keys(d).find(x=>/examination/i.test(x));let t=k?d[k]:'';t=t.split('\n').filter(l=>l&&!/__|\[Document/.test(l)).join('\n');return t}
+function medsGiven(){const g=S.mar.filter(m=>m.status==='Given');return g.length?g.map(m=>'- '+m.name+' '+m.dose+' ('+fmtT(m.gt)+')').join('\n'):'- none charted'}
+function activeOrdersShort(){const a=S.orders.filter(o=>o.status==='Ordered');return a.length?NAVSTEPS.filter(s=>s.cats).map(s=>{const os=a.filter(o=>s.cats.includes(o.cat));return os.length?s.t+': '+os.map(o=>o.name+(o.med?' '+o.med.dose+' '+o.med.unit+' '+o.med.route+' '+o.med.freq:'')).join('; '):''}).filter(Boolean).join('\n'):'- no signed orders'}
+function pendingShort(){const p=S.orders.filter(o=>o.status==='Pending');return p.length?p.map(o=>o.name).join('; '):'none'}
+function planByProblem(){return S.problems.map((p,i)=>{const os=S.orders.filter(o=>o.dx===p&&o.status!=='Discontinued').map(o=>o.name);return (i+1)+'. '+p+(os.length?': '+os.join(', '):'')}).join('\n')}
+function rfNewborn(extra){const c=CUR(),p=S.pt,nb=!!p.birth,birth=p.birth?new Date(p.birth):null,sex=p.sex;
+ const atRisk=S.problems.some(x=>/sepsis|risk|HIE|resusc|hypox|hypotherm|depression|acidosis|hypoglyc/i.test(x));
+ const tw=c.id==='eos'||c.id==='nrp'?'No':'_';
+ const vk=ordOn(/Vitamin K|Phytonadione/),vkg=givenOf(/Vitamin K|Phytonadione/);
+ const ery=ordOn(/Erythromycin/),eryg=givenOf(/Erythromycin/);
+ const cchd=resOf(/CCHD|pulse ?ox(imetry)? screen/i);
+ const w=p.bw||p.wt,ga=parseInt(p.ga)||0,sz=ga>=37&&w<2.5?'SGA':w>4.0?'LGA':'AGA';
+ const ex=examFromNotes();
+ const L=[];
+ L.push('NEWBORN ADMISSION/DISCHARGE\n(Including stillbirths)\n');
+ L.push('Initial Assessment\nGeneral Appearance:\n_Transitioning Well: '+tw+'\n_If no, describe below: '+(tw==='No'?S.problems.filter(x=>!/^Term|AGA/i.test(x)).join('; ')+'. '+vitalsTxt():'_')+'\n');
+ L.push('Infant Surname, First name (if known): '+(p.name||'_')+'\nMother\'s Name: _\nDOB: '+(birth?rfDate(birth):'_')+'     Time: '+(birth?fmtT(birth):'_')+'     Sex: '+sex+'\nGest. Age by Assessment: '+(nb?p.ga:'_')+' (weeks/days)\nGest. Age by Best Prenatal Estimate: '+(c.id==='eos'?'Unknown: no prenatal care':'_')+' (weeks/days)\n');
+ L.push((c.id==='eos'?'Prenatal data: no prenatal care. ROM ~96 h; maternal GBS/HIV/HBsAg/syphilis/HCV/blood group unknown.':c.id==='nrp'?'Prenatal data: '+c.hist:'No qualifying data available.')+'\nAt risk for complications: '+(atRisk?'X Yes':'_Yes')+(atRisk?' ('+S.problems.filter(x=>/sepsis|risk|HIE|resusc|hypox|hypotherm|depression|acidosis|hypoglyc|prenatal/i.test(x)).join('; ')+')':'')+'\nNormal Prenatal Ultrasound: '+(c.id==='eos'?'Not available (no prenatal care)':'_')+'\nErythromycin eye prophylaxis: '+(ery||eryg.length?'_No X Yes, Why: per provincial/local policy'+(eryg.length?' (given '+fmtT(eryg[0].gt)+')':' (ordered)'):'X No _Yes, Why: _ (CPS: routine prophylaxis not recommended; maternal GC/CT screening)')+'\nVitamin K: '+(vkg.length?'1 mg IM given '+fmtT(vkg[0].gt):vk?'1 mg IM ordered, not yet charted':'_mg_')+'\n');
+ L.push('Exam: (<37 weeks {Preterm} >=37 weeks {Term}) → '+(ga?(ga<37?'Preterm':'Term'):'_')+'\nBreast Tissue: _\nPlantar Creases: _\nEar Pinna: _\nGenitalia: Male: '+(sex==='Male'?'_':'n/a')+' Female: '+(sex==='Female'?'_':'n/a')+'\n');
+ L.push('Comprehensive Physical Exam Completed within 24h of birth\n \n'+(sz==='SGA'?'X SGA _LGA':sz==='LGA'?'_SGA X LGA':'_SGA _LGA (AGA, BW '+Math.round(w*1000)+' g)')+'\nSkin: _Normal\nSoft tissue wasting: _\nHead, Neck: _Normal _Palate Intact\n_Red reflex: L_ R_  _Unable to obtain _Follow-up Req\'d\nArms, Clavicles, Hands: _Normal\nCardiac: _Normal _Femoral pulses _Murmur\nRespiratory: '+(S.problems.some(x=>/respir|hypox|grunt/i.test(x))?'Abnormal: see below':'_Normal')+'\nAbdomen: _Normal\nCord: _\nSpleen: _cm Liver: _cm\nAnus: _Normal _Passed meconium'+(S.io.some(x=>x.type==='Stool')?' X (charted)':'')+'\nGenitourinary: _Normal _Passed urine'+(S.io.some(x=>x.type==='Void')?' X (charted)':'')+'\nHips, Legs, Feet: _Normal _Barlow/Ortolani: L_ R_\nBack: _Normal\nNeurologic: '+(resOf(/Sarnat/).length?'Abnormal: see below':'_Normal')+' _Reflexes _Unable to obtain reflexes\nDescribe findings other than normal: '+([ex,S.vitals.length&&!/Vitals/.test(ex)?'Vitals: '+vitalsTxt():'',resOf(/Sarnat/).map(r=>r.test+': '+r.val).join('; ')].filter(Boolean).join('\n')||'_')+'\n');
+ L.push('CCHD Screening\n'+(cchd.length?cchd.map(r=>r.test+': '+r.val).join('\n'):'No qualifying data available.'));
+ if(extra){L.push('\n--- SUMMARY FROM FULL CHART ---');
+  L.push('Problems / Diagnoses\n'+probTxt());
+  L.push('Pertinent results\n'+resultsTxt());
+  L.push('Medications given\n'+medsGiven());
+  L.push('Active orders\n'+activeOrdersShort()+'\nUnsigned orders: '+pendingShort());
+  L.push('Feeding / I&O\n'+ioTxt()+(ordOn(/Formula|Breast|NPO|Feeds/)?'\nDiet: '+S.orders.filter(o=>o.cat==='Diet'&&o.status==='Ordered').map(o=>o.name).join('; '):''));
+  L.push('Plan by problem\n'+planByProblem());
+  L.push('Follow-up\n'+c.fu)}
+ L.push('\nCompleted by: Training user · '+new Date().toLocaleString()+' (SIMULATION, synthetic patient)');
+ return L.join('\n')}
+function rfPedAdm(){const c=CUR(),p=S.pt;return ['PEDIATRIC ADMISSION SUMMARY (SIMULATION)','Patient: '+p.name+' · '+ageStr()+' · '+p.sex+' · '+p.wt+' kg · Allergies: '+p.allergy+' · Code: '+p.code,'Guideline: '+GUIDES[c.guide].t,'',
+ 'REASON FOR ADMISSION\n'+c.reason,'\nHPI\n'+S.caseText,'\n'+(c.histLabel||'History').toUpperCase()+'\n'+c.hist,'\nEXAM / VITALS\n'+vitalsTxt()+(examFromNotes()?'\n'+examFromNotes():''),
+ '\nINVESTIGATIONS\n'+resultsTxt(),'\nPROBLEMS\n'+probTxt(),'\nTREATMENT GIVEN\n'+medsGiven(),'\nACTIVE ORDERS\n'+activeOrdersShort(),'\nPLAN BY PROBLEM\n'+planByProblem(),'\nDISPOSITION / FOLLOW-UP\n'+c.fu].join('\n')}
+function rfSBAR(){const c=CUR(),p=S.pt,last=S.results.slice(-4);return ['SBAR HANDOVER (SIMULATION)','S, Situation: '+p.name+', '+ageStr()+', '+p.wt+' kg, '+p.loc+'. '+c.reason,
+ 'B, Background: '+S.caseText.replace(/^Synthetic training case\.\s*/,''),
+ 'A, Assessment: '+vitalsTxt()+'. Problems: '+S.problems.join('; ')+'. Latest results: '+(last.length?last.map(r=>r.test+' '+r.val+(r.unit?' '+r.unit:'')).join('; '):'pending')+'. Meds given: '+(S.mar.filter(m=>m.status==='Given').map(m=>m.name).join(', ')||'none')+'.',
+ 'R, Recommendation: '+(S.orders.filter(o=>o.status==='Pending').length?'Sign pending orders ('+pendingShort()+'). ':'')+'Next: '+(c.steps.filter(s=>!stepDone(s)).map(s=>s[0]).join('; ')||'continue plan')+'. Escalate per notify-physician parameters.'].join('\n\n')}
+function rfDCS(){const c=CUR(),p=S.pt;return ['DISCHARGE SUMMARY (SIMULATION)','Patient: '+p.name+' · '+ageStr()+' · '+p.wt+' kg','','DIAGNOSES\n'+probTxt(),'\nHOSPITAL COURSE\n'+c.course,'\nKEY RESULTS\n'+resultsTxt(),'\nMEDICATIONS GIVEN IN HOSPITAL\n'+medsGiven(),
+ '\nDISCHARGE CRITERIA MET\n'+(c.dc.map((x,i)=>(S.dc.includes(i)?'[x] ':'[ ] ')+x).join('\n')),'\nFOLLOW-UP & RETURN PRECAUTIONS\n'+c.fu].join('\n')}
+function rfBuild(){const f=$('rf_fmt').value,ex=$('rf_ex')?$('rf_ex').checked:true;S.rfFmt=f;S.rfText=f==='newborn'?rfNewborn(ex):f==='pedadm'?rfPedAdm():f==='sbar'?rfSBAR():rfDCS();log('Reformatted chart → '+RF[f].name);save();render();setTimeout(()=>{const e=$('rf_txt');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},50)}
+function rfSign(){S.signed.unshift({id:uid(),tpl:RF[S.rfFmt||'newborn'].name,t:Date.now(),text:$('rf_txt').value});log('Signed reformatted note');save();render();toast('Reformatted note signed (simulation)')}
+function rfPrint(){dlg('Print preview','<pre class="note" style="max-height:none">'+esc($('rf_txt').value)+'</pre>');setTimeout(()=>window.print(),200)}
+function rfPanel(){const nb=!!S.pt.birth,f=S.rfFmt||(nb?'newborn':'pedadm');
+ return sec('Reformat: summarize the full chart into a structured note',`<p class="muted">Pulls everything: patient banner, H&P draft (exam), problems, all orders, MAR, results, vitals/I&O and discharge checklist, then rewrites it in the selected format. Blanks stay as <b>_</b> for you to complete. Edit before signing.</p>
+ <div class="row"><select id="rf_fmt">${Object.entries(RF).map(([k,v])=>`<option value="${k}" ${k===f?'selected':''}>${esc(v.name)}${k==='newborn'&&!nb?' (newborn form; this patient is not a newborn)':''}</option>`).join('')}</select>
+ <label class="ck"><input type="checkbox" id="rf_ex" checked> Append summary from full chart (problems, results, meds, orders, plan)</label><button class="pri" onclick="rfBuild()">⟳ Reformat from full chart</button></div>
+ ${S.rfText?`<textarea id="rf_txt" style="min-height:60vh;font:12px Consolas,monospace;margin-top:8px" onchange="S.rfText=this.value;save()">${esc(S.rfText)}</textarea>
+ <div class="row" style="margin-top:6px"><button class="sm" onclick="copyTxt($('rf_txt').value)">Copy</button><button class="sm" onclick="dl((RF[S.rfFmt].name).replace(/\\W+/g,'_')+'.txt',$('rf_txt').value,'text/plain')">.txt</button><button class="sm" onclick="mail(RF[S.rfFmt].name,$('rf_txt').value)">Email</button><button class="sm" onclick="rfPrint()">Print</button><button class="sm ok" onclick="rfSign()">✔ Sign note</button></div>`:''}`)}
+
+
+/* ===================== 4-tab shell: Pathway · Orders · Document · Print ===================== */
+const TABS=[
+ ['path','1 · Pathway','Choose pathway & problem',[['pathway','Pathway & problems'],['cases','Case library'],['refs','Guideline']]],
+ ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results']]],
+ ['doc','3 · Document','Chart & write notes',[['docs','Notes & reformat'],['iview','Vitals & I&O'],['discharge','Discharge']]],
+ ['print','4 · Print','Print, email, export',[['print','Print & export'],['help','Help']]]];
+const ALIAS={problems:'pathway',provider:'pathway'};
+function tabOf(v){return (TABS.find(t=>t[3].some(s=>s[0]===v))||TABS[0])}
+function pathHeader(){const F=S.focus||'';return `<div class="row" style="gap:14px;align-items:flex-end"><div><label class="muted" style="display:block;font-weight:700">Pathway</label><select style="font-weight:700;min-width:280px;font-size:14px" onchange="switchCase(this.value)">${pathOptions()}</select></div>
+ <div><label class="muted" style="display:block;font-weight:700">Disease / problem focus</label><select style="min-width:280px;font-size:14px" onchange="setFocus(this.value)"><option value="">All problems: full pathway</option>${S.problems.map(p=>`<option ${p===F?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
+ <span class="tag" style="padding:6px 10px;font-size:12px">${esc(GUIDES[CUR().guide].t)}</span></div>`}
+function vPathway(){const c=CUR();
+ return sec('Pathway: '+esc(c.title),pathHeader()+`<div class="grid2" style="margin-top:10px"><div><label class="muted" style="font-weight:700">Scenario</label><textarea style="min-height:120px" onchange="S.caseText=this.value;save()">${esc(S.caseText)}</textarea></div><div>${guideBox(c.guide)}</div></div>
+ <div class="row" style="margin-top:6px"><button class="pri" style="font-size:15px;padding:8px 16px" onclick="go('nav')">Start ordering ▶</button><button class="stat" onclick="loadBundle()">⚡ Load all pathway defaults</button>${c.id==='nrp'?'':''}</div>`)+
+ (c.id==='nrp'?nrpPanel():'')+vProblems()+
+ sec('Workflow checklist',`<div class="grid2">${c.steps.map(s=>`<div class="chk">${stepDone(s)?'✅':'⬜'} ${esc(s[0])}</div>`).join('')}</div>`)}
+let prDoc='report';
+function prDocs(){const d=[['report','Final report (all orders + documentation)'],['summary','Case summary'],['orders','Order profile']];if(S.rfText)d.push(['rf','Reformatted note: '+RF[S.rfFmt||'newborn'].name]);S.signed.forEach(n=>d.push(['n:'+n.id,'Signed: '+n.tpl+' · '+fmt(n.t)]));return d}
+function prText(k){if(k==='report')return navReport();if(k==='summary')return summaryText();if(k==='orders')return 'ORDER PROFILE (SIMULATION)\n'+S.pt.name+' · '+ageStr()+' · '+S.pt.wt+' kg\n\n'+ordersBy(['Ordered','Pending','Completed','Discontinued']);if(k==='rf')return S.rfText||'';if(k.startsWith('n:')){const n=S.signed.find(x=>x.id===k.slice(2));return n?n.text:''}return ''}
+function printText(t){let p=$('printarea');if(!p){p=document.createElement('div');p.id='printarea';document.body.appendChild(p)}p.innerHTML='<pre>'+esc(t)+'</pre>';document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('printing'),500)},50)}
+function vPrint(){const docs=prDocs();if(!docs.some(d=>d[0]===prDoc))prDoc='report';
+ return `<div class="split" style="grid-template-columns:minmax(240px,1fr) 2.4fr"><div>`+sec('Choose document',docs.map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===prDoc?'pri':''}" onclick="prDoc='${k}';render()">${esc(t)}</button>`).join('')+`<p class="muted">To build a structured note (e.g. Newborn Admission/Discharge), use Document → Notes & reformat first.</p>`)+
+ sec('Data',`<div class="row"><button onclick="emailSummary()">✉ Email summary</button><button onclick="exportCase()">⬇ Export (.json)</button><button onclick="$('imp').click()">⬆ Import</button><button onclick="resetCase()">↺ Reset this case</button></div><p class="muted">Progress saves automatically in this browser.</p>`)+`</div><div>`+
+ sec('Preview',`<textarea id="pr_txt" style="min-height:62vh;font:12px Consolas,monospace">${esc(prText(prDoc))}</textarea>`,`<button class="pri" onclick="printText($('pr_txt').value)">🖨 Print</button><button class="sm" onclick="copyTxt($('pr_txt').value)">Copy</button><button class="sm" onclick="dl('Peds_Navigator_'+prDoc.replace(/\\W+/g,'_')+'.txt',$('pr_txt').value,'text/plain')">.txt</button><button class="sm" onclick="mail('Peds Navigator document',$('pr_txt').value)">Email</button>${prDoc==='report'?'<button class="sm ok" onclick="S.signed.unshift({id:uid(),tpl:\'Final report: orders & documentation\',t:Date.now(),text:$(\'pr_txt\').value});save();render();toast(\'Final report signed (simulation)\')">✔ Sign report</button>':''}`)+`</div></div>`}
+
+/* ===================== render ===================== */
+const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
+function go(v){view=v;render();window.scrollTo(0,0)}
+function setPt(k,v){if(k==='wt'){const w=parseFloat(v);if(!(w>0)){render();return}S.pt.wt=w;renewWeight();log('Dosing weight changed to '+w+' kg; pending orders recalculated (re-verify meds)')}else S.pt[k]=v;save();render()}
+function banner(){const p=S.pt;return `<div class="nm">${esc(p.name)} <span class="tag t-stat">SIMULATION</span> <span class="tag">${esc(p.loc)}</span> <select class="noprint" onchange="switchCase(this.value)" title="Switch pathway">${pathOptions()}</select></div>
+ <div><span>${p.birth?'DOB/Age':'Age'}:</span> ${p.birth?fmt(p.birth)+' · ':''}<b>${ageStr()}</b></div><div><span>Sex:</span> ${esc(p.sex)} · <span>${esc(p.gaLabel)}:</span> ${esc(p.ga)}</div>
+ <div><span>MRN:</span> ${esc(p.mrn)} · <span>FIN:</span> ${esc(p.fin)}</div>
+ <div><span>Dosing Wt (kg):</span> <input type="number" step="0.001" min="0.3" max="150" value="${p.wt}" style="width:80px" onchange="setPt('wt',this.value)"></div>
+ <div><span>Allergies:</span> <select class="${p.allergy==='Not reviewed'?'alg':''}" onchange="setPt('allergy',this.value)">${['Not reviewed','No Known Allergies','Allergy present: review'].map(x=>`<option ${x===p.allergy?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div><span>Code:</span> ${esc(p.code)} · <span>Isolation:</span> ${esc(p.iso)}</div><div><span>Attending:</span> ${esc(p.attending)}</div>`}
+function stTag(s){return `<span class="tag ${{Pending:'t-pend',Ordered:'t-ord',Discontinued:'t-dc',Completed:'t-done'}[s]||''}">${esc(s)}</span>`}
+function medStr(o){return o.med?`<div class="medcalc">${esc(doseTxt(o.med))} ${esc(o.med.freq)} <span class="muted">(${esc(o.med.basis)})</span></div>`:''}
+function sec(t,b,tools){return `<section class="sec"><h2><span>${t}</span><span class="row noprint">${tools||''}</span></h2><div class="bd">${b}</div></section>`}
+function guideBox(g){const G=GUIDES[g];return `<div class="errbox"><b>${esc(G.t)}</b> <span class="muted">(${esc(G.src)})</span><ul style="margin:4px 0 0 18px;padding:0">${G.pts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}
+function stepDone(s){const [_,k,a]=s,act=S.orders.filter(o=>o.status==='Ordered'||o.status==='Completed');
+ if(k==='allergy')return S.pt.allergy!=='Not reviewed';if(k==='ord')return act.some(o=>a.test(o.name));if(k==='mar')return S.mar.some(m=>m.status==='Given'&&a.test(m.name));
+ if(k==='note')return S.signed.some(n=>a.test(n.tpl));if(k==='res')return S.results.length>=a;if(k==='avoid')return S.orders.some(o=>o.status!=='Pending')&&!act.some(o=>a.test(o.name));return false}
+
+function vCases(){return sec('Case Library: each case keeps its own chart',GROUPS.map(([g,ids])=>`<h3 style="margin:6px 0;color:#1c5e99">${g}</h3><div class="tiles">${ids.map(id=>CASES[id]).map(c=>{const st=DB.st[c.id];return `<div class="tile" style="font-size:12px"><div style="font-weight:700;color:#0f3557;font-size:14px;margin-bottom:4px">${esc(c.title)}</div><div class="muted">${esc(GUIDES[c.guide].t)}</div><p>${esc(c.pt.ageText||c.pt.ga)} · ${c.pt.wt} kg</p><p class="muted">${st?st.orders.length+' orders · '+st.signed.length+' notes':'Not started'}</p><button class="${c.id===DB.cur?'ok':'pri'}" onclick="switchCase('${c.id}')">${c.id===DB.cur?'Current case':'Open case'}</button></div>`}).join('')}</div>`).join(''))}
+function vProvider(){const c=CUR(),pend=S.orders.filter(o=>o.status==='Pending').length,act=S.orders.filter(o=>o.status==='Ordered').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<=Date.now()+36e5).length;
+ return `<div class="tiles"><div class="tile"><b>${pend}</b>Orders for signature</div><div class="tile"><b>${act}</b>Active orders</div><div class="tile"><b>${due}</b>Meds due ≤1 h</div><div class="tile"><b>${S.results.length}/${c.results.length}</b>Results</div><div class="tile"><b>${S.signed.length}</b>Signed notes</div></div>`+
+ sec('Training scenario: '+esc(c.title),`<textarea onchange="S.caseText=this.value;save()">${esc(S.caseText)}</textarea>${guideBox(c.guide)}<div class="row"><button class="stat" onclick="loadBundle()">⚡ Load pathway bundle (all default orders)</button><button class="pri" onclick="navGo(0)">★ Start Navigator</button><button onclick="go('orders')">Open PowerPlans</button><button onclick="go('docs')">Documentation</button><button onclick="go('refs')">Guideline source</button></div>`)+
+ (c.id==='nrp'?nrpPanel():'')+
+ '<div class="grid2">'+sec('Workflow checklist',c.steps.map(s=>`<div class="chk">${stepDone(s)?'✅':'⬜'} ${esc(s[0])}</div>`).join(''))+sec('Latest vitals & I&O',`<p>${esc(vitalsTxt())}</p><p>${esc(ioTxt())}</p><button class="sm" onclick="go('iview')">Chart vitals / I&O</button>`)+'</div>'+
+ '<div class="grid2">'+sec('Active problems: select to order',S.problems.map((p,i)=>`<div class="row" style="margin-bottom:3px"><button class="sm" onclick="selProb=${i};go('problems')">Order ▶</button> ${esc(p)}</div>`).join(''))+sec('Recent results',S.results.slice(-6).reverse().map(r=>`<div>${esc(r.test)}: <b class="${r.flag}">${esc(r.val)}</b> ${esc(r.unit)}</div>`).join('')||'<span class="muted">None yet. Use Results Review → Release next result.</span>')+'</div>'+
+ sec('Activity log',S.log.slice(0,12).map(l=>`<div class="muted">${fmtT(l.t)} · ${esc(l.x)}</div>`).join('')||'<span class="muted">No activity</span>')}
+function orderRows(arr,mode){return `<div class="tw"><table><tr><th>Order</th><th>Status</th><th>Details</th><th>Priority</th><th>PowerPlan</th><th class="noprint">Action</th></tr>${arr.map(o=>`<tr><td><b>${esc(o.name)}</b><br><span class="muted">${esc(o.cat)}</span>${o.dx?`<br><span class="tag" title="Linked diagnosis">Dx: ${esc(o.dx)}</span>`:''}</td><td>${stTag(o.status)}</td><td>${esc(o.details)}${medStr(o)}${mode==='sign'&&o.med?`<label class="ck"><input type="checkbox" ${o.verified?'checked':''} onchange="verifyMed('${o.id}',this.checked)"> <b>Verified</b> dose/route/interval</label>`:''}</td><td>${o.priority==='STAT'?'<span class="tag t-stat">STAT</span>':esc(o.priority)}</td><td class="muted">${esc(o.plan)}</td><td class="noprint">${o.status==='Pending'?`<button class="sm" onclick="modOrder('${o.id}')">Modify</button> <button class="sm" onclick="removeOrder('${o.id}')">Remove</button>`:o.status==='Ordered'?`<button class="sm" onclick="completeOrder('${o.id}')">Complete</button> <button class="sm" onclick="dcOrder('${o.id}')">D/C</button>`:''}</td></tr>`).join('')}</table></div>${arr.length?'':'<p class="muted">No orders.</p>'}`}
+function vOrders(){const cats=['Admission','Patient Care','Monitoring','Respiratory','Laboratory','Medications','Diet','Imaging','Procedures','Consults'];
+ const flt={'Active+Pending':['Ordered','Pending'],'All':['Ordered','Pending','Completed','Discontinued'],'Pending':['Pending'],'Discontinued':['Discontinued']}[ordFilter],list=S.orders.filter(o=>flt.includes(o.status));
+ const prof=cats.map(c=>{const a=list.filter(o=>o.cat===c);return a.length?`<h3 style="margin:8px 0 4px;color:#1c5e99;font-size:13px">${c} (${a.length})</h3>`+orderRows(a):''}).join('')||'<p class="muted">No orders. Initiate a PowerPlan or load the pathway bundle.</p>';
+ return `<div class="split"><div>`+sec('PowerPlans / Order Sets',CUR().plans.map(p=>`<div class="plan"><div class="ph"><b>${esc(p.name)}</b><button class="sm pri" onclick="openPlan('${p.id}')">Open</button></div></div>`).join('')+`<button class="stat" style="width:100%;margin-top:4px" onclick="loadBundle()">⚡ Pathway bundle (all defaults)</button><button style="width:100%;margin-top:4px" onclick="openAddOrder()">＋ Add single order</button>`)+`</div><div>`+
+ sec('Order Profile',prof,`<select onchange="ordFilter=this.value;render()">${['Active+Pending','Pending','All','Discontinued'].map(x=>`<option ${x===ordFilter?'selected':''}>${x}</option>`).join('')}</select><button class="pri sm" onclick="go('sign')">Orders for Signature (${S.orders.filter(o=>o.status==='Pending').length})</button>`)+`</div></div>`}
+function vSign(){const p=S.orders.filter(o=>o.status==='Pending'),unv=p.filter(o=>o.med&&!o.verified).length;
+ return sec('Orders for Signature',`${S.pt.allergy==='Not reviewed'?'<div class="errbox">Allergies not reviewed: update the banner before signing.</div>':''}${unv?`<div class="warnbox">${unv} medication order(s) need verification. Tick "Verified" after checking the dose against your formulary.</div>`:''}<p class="muted">Dosing weight: <b>${S.pt.wt} kg</b> · Age ${ageStr()}</p>`+orderRows(p,'sign')+`<div class="row" style="margin-top:8px"><button onclick="go('orders')">＋ Add more</button><button class="pri" onclick="startPendingTurn()" ${p.length?'':'disabled'}>▶ Complete orders one at a time</button><button class="ok" onclick="signAll()" ${p.length?'':'disabled'}>✔ Sign (${p.length})</button></div>`)}
+function vMar(){const meds=S.orders.filter(o=>o.med&&o.status!=='Pending'),rows=S.mar.slice().sort((a,b)=>(b.prn||0)-(a.prn||0)||a.due-b.due);
+ return sec('MAR Summary (simulation)',`<div class="tw"><table><tr><th>Medication</th><th>Dose / route</th><th>Scheduled</th><th>Status</th><th class="noprint">Chart</th></tr>${rows.map(m=>{const late=m.status==='Due'&&m.due<Date.now()-30*60e3;return `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.dose)}</td><td>${m.prn?'PRN':fmt(m.due)}${late?' <span class="tag t-stat">OVERDUE</span>':''}</td><td>${esc(m.status)}${m.gt?' · '+fmtT(m.gt):''}</td><td class="noprint">${m.status==='Due'?`<button class="sm ok" onclick="marGive('${m.id}','Given')">Given</button> <button class="sm" onclick="marGive('${m.id}','Not given')">Not given</button>`:m.status==='PRN'?`<button class="sm ok" onclick="marGive('${m.id}')">Give PRN dose</button>`:''}</td></tr>`}).join('')}</table></div>${rows.length?'':'<p class="muted">No signed medications yet.</p>'}`)+
+ sec('Medication list',meds.map(o=>`<div>${stTag(o.status)} <b>${esc(o.name)}</b> ${esc(doseTxt(o.med)+' '+o.med.freq)}</div>`).join('')||'<span class="muted">None</span>')}
+function vResults(){const seq=CUR().results,cats=['All',...new Set(S.results.map(r=>r.cat))],a=S.results.filter(r=>resCat==='All'||r.cat===resCat).slice().reverse();
+ return sec('Results Review',`<div class="row" style="margin-bottom:6px"><button class="pri" onclick="releaseNext()">▶ Release next result (${S.rel}/${seq.length})</button><select onchange="resCat=this.value;render()">${cats.map(c=>`<option ${c===resCat?'selected':''}>${esc(c)}</option>`).join('')}</select><span class="muted">Scripted synthetic results arrive in order. Interpret them yourself.</span></div>
+ <div class="tw"><table><tr><th>Time</th><th>Category</th><th>Test</th><th>Result</th><th>Ref</th><th>Source</th></tr>${a.map(r=>`<tr><td>${fmt(r.t)}</td><td>${esc(r.cat)}</td><td>${esc(r.test)}</td><td class="${r.flag}">${esc(r.val)} ${esc(r.unit)} ${r.flag?'('+r.flag+')':''}</td><td class="muted">${esc(r.ref)}</td><td class="muted">${esc(r.src)}</td></tr>`).join('')}</table></div>${a.length?'':'<p class="muted">No results.</p>'}`)+
+ sec('Manual result entry (fictional)',`<div class="row"><select id="rc">${['Hematology','Chemistry','Microbiology','Urine','Blood gas','Imaging','POC','Assessment','Maternal (communicated)'].map(x=>`<option>${x}</option>`).join('')}</select><input id="rt" placeholder="Test"><input id="rv" placeholder="Result"><input id="ru" placeholder="Units" size="8"><select id="rf"><option value="">Normal</option><option>H</option><option>L</option></select><button onclick="addResult()">Add</button></div>`)}
+function vIview(){const f=['temp','hr','rr','spo2'],R=CUR().vr;
+ return sec('Vital signs flowsheet',`<div class="row noprint" style="margin-bottom:6px"><input id="v_temp" placeholder="Temp °C" size="7"><input id="v_hr" placeholder="HR" size="5"><input id="v_rr" placeholder="RR" size="5"><input id="v_spo2" placeholder="SpO₂ %" size="6"><input id="v_wob" placeholder="Work of breathing / score"><input id="v_perf" placeholder="Perfusion / CRT" size="12"><input id="v_glu" placeholder="Glucose mmol/L" size="10"><button class="pri" onclick="addVital()">Chart</button></div>
+ <div class="tw"><table><tr><th>Time</th><th>Temp</th><th>HR</th><th>RR</th><th>SpO₂</th><th>WOB / score</th><th>Perfusion</th><th>Glucose</th></tr>${S.vitals.slice().reverse().map(v=>`<tr><td>${fmt(v.t)}</td>${f.map(k=>`<td class="${vflag(k,v[k])}">${esc(v[k])}</td>`).join('')}<td>${esc(v.wob)}</td><td>${esc(v.perf)}</td><td class="${v.glu&&parseFloat(v.glu)<2.6?'L':''}">${esc(v.glu)}</td></tr>`).join('')}</table></div><p class="muted">Teaching thresholds for this age: T ${R.temp.join('–')} · HR ${R.hr.join('–')} · RR ${R.rr.join('–')} · SpO₂ ≥${R.spo2[0]}</p>`)+
+ sec('Intake & Output',`<div class="row noprint"><select id="io_t"><option>Feed</option><option>NG</option><option>IV</option><option>Void</option><option>Stool</option><option>Emesis</option></select><input id="io_ml" type="number" placeholder="mL" size="6"><input id="io_n" placeholder="Note"><button onclick="addIO()">Add</button></div><p><b>${esc(ioTxt())}</b></p>
+ <div class="tw"><table><tr><th>Time</th><th>Type</th><th>mL</th><th>Note</th></tr>${S.io.slice().reverse().map(x=>`<tr><td>${fmt(x.t)}</td><td>${esc(x.type)}</td><td>${esc(x.ml)}</td><td>${esc(x.note)}</td></tr>`).join('')}</table></div>`)}
+function vDocs(){const T=TPL();if(!T[docTpl])docTpl='hp';const d=draft(docTpl);
+ return rfPanel()+`<div class="split"><div>`+sec('Note types',Object.entries(T).map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===docTpl?'pri':''}" onclick="docTpl='${k}';render()">${esc(t.name)}</button>`).join(''))+
+ sec('Signed notes',S.signed.map(n=>`<div><a href="#" onclick="viewNote('${n.id}');return false">${esc(n.tpl)}</a><br><span class="muted">${fmt(n.t)}</span></div>`).join('<hr>')||'<span class="muted">None</span>')+`</div><div>`+
+ sec(esc(T[docTpl].name),T[docTpl].f.map(([k],i)=>`<div class="fld"><label>${esc(k)} <button class="sm noprint" title="Refresh from chart" onclick="refreshField('${docTpl}',${i})">↻ from chart</button></label><textarea style="min-height:${/Plan|exam|HPI|Results|Investigations|course|Decision|timeline|trend/i.test(k)?140:70}px" onchange="setField('${docTpl}',${i},this.value)">${esc(d[k])}</textarea></div>`).join(''),
+ `<button class="sm" onclick="resetDraft(docTpl)">↺ Rebuild</button><button class="sm" onclick="previewNote()">Preview</button><button class="sm" onclick="copyTxt(noteText(docTpl))">Copy</button><button class="sm" onclick="dl(TPL()[docTpl].name.replace(/\\W+/g,'_')+'.txt',noteText(docTpl),'text/plain')">.txt</button><button class="sm" onclick="mail(TPL()[docTpl].name,noteText(docTpl))">Email</button><button class="sm ok" onclick="signNote(docTpl)">✔ Sign</button>`)+`</div></div>`}
+function previewNote(){dlg('Preview',`<pre class="note">${esc(noteText(docTpl))}</pre>`)}
+function vProblems(){if(selProb>=S.problems.length)selProb=0;const txt=S.problems[selProb]||'',hit=txt?ordersForProblem(txt):[];
+ const left=sec('Diagnoses & Problems',S.problems.map((p,i)=>`<div class="row" style="margin-bottom:4px"><button class="sm ${i===selProb?'pri':''}" onclick="selProb=${i};render()" title="Select to see orders">${i===selProb?'▶':'Select'}</button><input value="${esc(p)}" style="flex:1" onchange="S.problems[${i}]=this.value;save();render()"><button class="sm" title="Resolve/remove" onclick="S.problems.splice(${i},1);selProb=0;save();render()">✕</button></div>`).join('')+`<div class="row" style="margin-top:6px"><input id="np" placeholder="Add problem (e.g. dehydration, hypoglycemia)" style="flex:1"><button onclick="if($('np').value.trim()){S.problems.push($('np').value.trim());selProb=S.problems.length-1;save();render()}">Add</button></div><p class="muted">Select a problem to see its suggested orders. Free-text problems are matched to this case's order catalogue by keyword.</p>`);
+ const right=sec('What to order for: '+esc(txt||'(no problem selected)'),hit.length?`<div class="row noprint" style="margin-bottom:6px"><button class="sm" onclick="pxAll(true)">Select all</button><button class="sm" onclick="pxDefaults()">Pathway defaults</button><button class="sm" onclick="pxAll(false)">Clear</button></div>
+ <div class="tw"><table><tr><th></th><th>Order</th><th>Details</th><th>On profile</th></tr>${hit.map((x,k)=>{const st=orderStatus(x.c.name);return `<tr><td><input type="checkbox" class="px" value="${k}" ${x.c.def&&!st?'checked':''}></td><td><b>${esc(x.c.name)}</b><br><span class="muted">${esc(x.c.cat)} · ${esc(x.p.name)}</span> ${x.c.pri==='STAT'?'<span class="tag t-stat">STAT</span>':''}</td><td>${esc(fill(x.c.details))}${medPrev(x.c)}</td><td>${st?stTag(st):'<span class="muted">—</span>'}</td></tr>`}).join('')}</table></div>
+ <div class="row" style="margin-top:8px"><button class="pri" onclick="startTurn()">▶ Enter selected orders one at a time</button><button onclick="pxAddQuick()">＋ Add selected without review</button><button class="pri" onclick="setFocus(S.problems[selProb]);navGo(0)">Order this problem step by step ▶</button><button onclick="go('sign')">Orders for Signature (${S.orders.filter(o=>o.status==='Pending').length})</button></div>`:'<p class="muted">No matching orders in this case catalogue. Use Add Order → Custom order.</p>');
+ return `<div class="split" style="grid-template-columns:minmax(260px,1fr) 2fr"><div>${left}</div><div>${right}</div></div>`}
+function vDischarge(){const it=CUR().dc;return sec('Discharge readiness',it.map((x,i)=>`<label class="ck"><input type="checkbox" ${S.dc.includes(i)?'checked':''} onchange="S.dc=this.checked?[...new Set([...S.dc,${i}])]:S.dc.filter(z=>z!==${i});save();render()"> ${esc(x)}</label>`).join('')+`<p><b>${S.dc.length}/${it.length}</b> criteria met</p><div class="row"><button onclick="docTpl='dc';go('docs')">Open Discharge Summary</button><button onclick="emailSummary()">✉ Email case summary</button></div>`)}
+function vRefs(){return sec('Guideline library (source review: 8 Dec 2026)',`<p class="muted">Teaching summaries in our own words: not complete protocols. Open the source when online and confirm local formulary/policy.</p>`+Object.entries(GUIDES).map(([k,G])=>{const c=Object.values(CASES).find(x=>x.guide===k);return `<div class="plan" style="padding:8px"><div class="row" style="justify-content:space-between"><b style="color:#13385c">${esc(G.t)}</b>${c?`<button class="sm pri" onclick="switchCase('${c.id}')">Open case</button>`:''}</div><div class="muted">${esc(G.src)}</div><ul style="margin:6px 0 6px 18px;padding:0">${G.pts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><a href="${G.url}" target="_blank" rel="noopener">${esc(G.url)}</a>${G.url2?`<br><a href="${G.url2}" target="_blank" rel="noopener">${esc(G.url2)}</a>`:''}</div>`}).join(''))}
+function vHelp(){return sec('Using this simulator offline',`<ol><li><b>Virtual desktop / any PC:</b> copy this single <code>.html</code> file and double-click it. No internet or install needed (links in Guidelines open only when online).</li><li><b>Email:</b> attach the .html file; if your mail system blocks .html, zip it first.</li><li><b>Cases:</b> switch from the banner drop-down or Case Library; each case keeps its own chart.</li><li><b>Save progress:</b> autosaves in this browser. <b>Export</b> downloads a .json (all cases) plus a .txt summary; <b>Import</b> restores them on another machine.</li><li><b>Email a note:</b> opens your mail client with the text (long notes truncated, so attach the .txt for full content).</li><li><b>Print / PDF:</b> Print → Save as PDF.</li></ol>`)+
+ sec('Suggested training run (any case)',`<ol><li>Review allergies and dosing weight in the banner.</li><li>Read the guideline box, then load the pathway bundle or open PowerPlans and choose components.</li><li>In Orders for Signature, check each medication (Modify for alternate dosing), tick Verified, then Sign.</li><li>Chart doses on the MAR; release results one at a time and interpret each.</li><li>Write and sign the admission note, then the case-specific note.</li><li>Complete the discharge checklist and summary; export or email.</li></ol>`)}
+
+function render(){
+ if(ALIAS[view])view=ALIAS[view];
+ $('banner').innerHTML=banner();
+ const T=tabOf(view),pend=S.orders.filter(o=>o.status==='Pending').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).length;
+ $('tabs').innerHTML=TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
+ $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
+ const V={pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
+ $('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
+function tick(){$('clock').textContent=new Date().toLocaleString()}
+
+/* ===================== run modes: offline file · web link · browser extension ===================== */
+const FRAMED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const MODE=location.protocol==='chrome-extension:'?'ext':FRAMED?'web':'file';
+if(FRAMED){let pend=null,pt=0;
+ window.confirm=msg=>{msg=String(msg);if(/reset|clear|rebuild|replace/i.test(msg)){if(pend===msg&&Date.now()-pt<6000){pend=null;return true}pend=msg;pt=Date.now();toast('Click again to confirm: '+msg.split('?')[0]);return false}return true};
+ window.alert=msg=>toast(String(msg).replace(/\n•?/g,' • '))}
+function copyBox(title,note,text){dlg(esc(title),`<p class="muted">${note}</p><textarea id="cpy" style="min-height:50vh;font:12px Consolas,monospace">${esc(text)}</textarea>`,`<button class="pri" onclick="copyTxt($('cpy').value)">Copy</button><button onclick="closeDlg()">Close</button>`)}
+if(MODE==='web'){
+ dl=function(name,content){copyBox(name,'Downloads are not available in the web link. Copy the text, or use the offline .html file to download.',content)};
+ mail=function(subj,body){copyBox('Email: [SIMULATION] '+subj,'Email links do not open from the web link. Copy this text into your email.',body)};
+ exportCase=function(){copyBox('Export (JSON, all cases)','Copy and save as a .json file; use Import in the offline file or extension to restore.',JSON.stringify(DB))};
+ window.print=function(){toast('Printing is not available in the web link; use the offline file or extension.')}}
+if(MODE==='ext'){
+ save=function(){try{DB.st[DB.cur]=S;parent.postMessage({pcsim:'save',db:JSON.stringify(DB)},'*')}catch(e){}};
+ mail=function(subj,body){let b=body;if(b.length>1800)b=b.slice(0,1800)+'\n…[truncated; attach exported .txt]';window.open('mailto:?subject='+encodeURIComponent('[SIMULATION] '+subj)+'&body='+encodeURIComponent(b))}}
+function boot(db){DB=db&&db.st?db:{cur:'eos',st:{}};if(!CASES[DB.cur])DB.cur='eos';S=DB.st[DB.cur]||(DB.st[DB.cur]=newState(DB.cur));render();tick();setInterval(tick,30000)}
+if(MODE==='ext'){let done=false;addEventListener('message',e=>{const d=e.data||{};if(d.pcsim==='db'&&!done){done=true;let x=null;try{x=d.db?JSON.parse(d.db):null}catch(_){}boot(x)}});
+ try{parent.postMessage({pcsim:'load'},'*')}catch(e){}setTimeout(()=>{if(!done){done=true;boot(null)}},1500)}
+else boot(loadDB());
+
+
+</script>
+</body>
+</html>

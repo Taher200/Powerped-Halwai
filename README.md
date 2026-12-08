@@ -1,0 +1,11 @@
+# Peds Order Navigator: training simulator
+
+Offline pediatric order-entry and documentation training simulator in a PowerChart-style layout.
+Five guideline cases: AHA/AAP 2025 neonatal resuscitation, CPS early-onset sepsis, CPS acute asthma,
+CPS bronchiolitis, CPS 2026 UTI stewardship.
+
+**Synthetic patients only. Not a medical device. Not affiliated with or connected to Oracle Health/Cerner.**
+Doses are teaching references; confirm against local formulary and protocol.
+
+Open `index.html` in any browser, or use the GitHub Pages link. Progress saves in the browser (localStorage);
+use Export/Import to move cases between computers.
