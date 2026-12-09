@@ -102,6 +102,15 @@ main{min-height:60vh}
 .abar .abm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#33475b}.abar u{color:#1c5e99;white-space:nowrap}
 .tipbox{background:#eaf4ff;border:1px solid #a9c8ea;padding:6px 8px;margin:6px 0;font-size:12px}
 .meter{height:10px;background:#e3eaf1;border-radius:5px;overflow:hidden;margin-bottom:6px}.meter i{display:block;height:100%;background:#2e8b57}
+.pnwrap{font:12px Tahoma,Verdana,sans-serif}
+.pnsec{border:1px solid #c9d6e3;margin-bottom:8px;background:#fff}.pnsec.off{opacity:.55}
+.pnh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#eef3f8;padding:5px 8px;font-weight:700;color:#0f3557;font-size:13px}
+.pnact a{font-weight:400;color:#1c5e99;cursor:pointer;margin-left:12px;font-size:12px;text-decoration:underline}
+.pnb{padding:6px 8px}.pnpre{margin:0;white-space:pre-wrap;font:12px Tahoma,Verdana,sans-serif}
+.pnta{width:100%;min-height:60px;font:12px Tahoma,Verdana,sans-serif}.pnfree{margin-top:6px;min-height:50px;background:#fffdf2}
+.pnprob{border-top:1px dashed #d6dfe8;padding:6px 0}
+table.iot{width:auto;min-width:420px;font:12px Tahoma,Verdana,sans-serif}table.iot td,table.iot th{padding:2px 10px;border:0;text-align:right}table.iot td:first-child,table.iot th:first-child{text-align:left}
+table.iot tr.ioh td{font-weight:700;text-align:left;background:#f4f7fa;padding-top:5px}
 </style>
 </head>
 <body>
@@ -726,7 +735,7 @@ function resetCase(){if(!confirm('Reset the CURRENT case ('+CUR().title+')? Its 
 function releaseNext(){const seq=CUR().results;if(S.rel>=seq.length){toast('All scripted results released.');return}const r=Object.assign({id:uid(),t:Date.now(),src:'Scripted',unit:'',ref:'',flag:''},seq[S.rel++]);S.results.push(r);log('Result: '+r.test);save();render()}
 function addResult(){const t=$('rt').value.trim(),v=$('rv').value.trim();if(!t||!v)return;S.results.push({id:uid(),t:Date.now(),cat:$('rc').value,test:t,val:v,unit:$('ru').value,ref:'',flag:$('rf').value,src:'Manual'});save();render()}
 function addVital(){const g=k=>$('v_'+k).value.trim();if(!g('temp')&&!g('hr')&&!g('rr')&&!g('spo2'))return;S.vitals.push({t:Date.now(),temp:g('temp'),hr:g('hr'),rr:g('rr'),spo2:g('spo2'),wob:g('wob'),perf:g('perf'),glu:g('glu')});log('Vitals charted');save();render()}
-function addIO(){const ty=$('io_t').value;S.io.push({t:Date.now(),type:ty,ml:/Feed|IV|NG/.test(ty)?$('io_ml').value:'',note:$('io_n').value});save();render()}
+function addIO(){const ty=$('io_t').value;S.io.push({t:Date.now(),type:ty,ml:/Breastfeed|Stool/.test(ty)?'':$('io_ml').value,note:$('io_n').value});save();render()}
 function vflag(k,v){v=parseFloat(v);if(isNaN(v))return'';const R=CUR().vr[k];if(!R)return'';return v<R[0]?'L':v>R[1]?'H':''}
 function marGive(id,st){const m=S.mar.find(x=>x.id===id);if(m.prn){S.mar.push({id:uid(),oid:m.oid,name:m.name,dose:m.dose,due:Date.now(),status:'Given',gt:Date.now()});log('MAR PRN given: '+m.name)}else{m.status=st;m.gt=Date.now();log('MAR '+st+': '+m.name)}save();render()}
 
@@ -919,7 +928,7 @@ function rfPanel(){const nb=!!S.pt.birth,f=S.rfFmt||(nb?'newborn':'pedadm');
 const TABS=[
  ['path','1 · Pathway','Choose pathway & problem',[['pathway','Pathway & problems'],['cases','Case library'],['refs','Guideline']]],
  ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['alerts','Alerts & CPS tips']]],
- ['doc','3 · Document','Chart & write notes',[['docs','Notes & reformat'],['correct','✨ Clinical corrector'],['iview','Vitals & I&O'],['discharge','Discharge']]],
+ ['doc','3 · Document','Chart & write notes',[['pnote','Progress note'],['docs','Notes & reformat'],['correct','✨ Clinical corrector'],['iview','Vitals & I&O'],['discharge','Discharge']]],
  ['print','4 · Print','Print, email, export',[['print','Print & export'],['help','Help']]]];
 const ALIAS={problems:'pathway',provider:'pathway'};
 function tabOf(v){return (TABS.find(t=>t[3].some(s=>s[0]===v))||TABS[0])}
@@ -932,8 +941,8 @@ function vPathway(){const c=CUR();
  (c.id==='nrp'?nrpPanel():'')+vProblems()+
  sec('Workflow checklist',`<div class="grid2">${c.steps.map(s=>`<div class="chk">${stepDone(s)?'✅':'⬜'} ${esc(s[0])}</div>`).join('')}</div>`)}
 let prDoc='report';
-function prDocs(){const d=[['report','Final report (all orders + documentation)'],['summary','Case summary'],['orders','Order profile']];if(S.rfText)d.push(['rf','Reformatted note: '+RF[S.rfFmt||'newborn'].name]);S.signed.forEach(n=>d.push(['n:'+n.id,'Signed: '+n.tpl+' · '+fmt(n.t)]));return d}
-function prText(k){if(k==='report')return navReport();if(k==='summary')return summaryText();if(k==='orders')return 'ORDER PROFILE (SIMULATION)\n'+S.pt.name+' · '+ageStr()+' · '+S.pt.wt+' kg\n\n'+ordersBy(['Ordered','Pending','Completed','Discontinued']);if(k==='rf')return S.rfText||'';if(k.startsWith('n:')){const n=S.signed.find(x=>x.id===k.slice(2));return n?n.text:''}return ''}
+function prDocs(){const d=[['report','Final report (all orders + documentation)'],['pn','Progress note (today)'],['summary','Case summary'],['orders','Order profile']];if(S.rfText)d.push(['rf','Reformatted note: '+RF[S.rfFmt||'newborn'].name]);S.signed.forEach(n=>d.push(['n:'+n.id,'Signed: '+n.tpl+' · '+fmt(n.t)]));return d}
+function prText(k){if(k==='report')return navReport();if(k==='pn')return pnText();if(k==='summary')return summaryText();if(k==='orders')return 'ORDER PROFILE (SIMULATION)\n'+S.pt.name+' · '+ageStr()+' · '+S.pt.wt+' kg\n\n'+ordersBy(['Ordered','Pending','Completed','Discontinued']);if(k==='rf')return S.rfText||'';if(k.startsWith('n:')){const n=S.signed.find(x=>x.id===k.slice(2));return n?n.text:''}return ''}
 function printText(t){let p=$('printarea');if(!p){p=document.createElement('div');p.id='printarea';document.body.appendChild(p)}p.innerHTML='<pre>'+esc(t)+'</pre>';document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('printing'),500)},50)}
 function vPrint(){const docs=prDocs();if(!docs.some(d=>d[0]===prDoc))prDoc='report';
  return `<div class="split" style="grid-template-columns:minmax(240px,1fr) 2.4fr"><div>`+sec('Choose document',docs.map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===prDoc?'pri':''}" onclick="prDoc='${k}';render()">${esc(t)}</button>`).join('')+`<p class="muted">To build a structured note (e.g. Newborn Admission/Discharge), use Document → Notes & reformat first.</p>`)+
@@ -1020,6 +1029,75 @@ function vCorrect(){const T=TPL(),o=CR.out;
   sec('Formatting changes ('+o.changes.reduce((s,c)=>s+c[1],0)+')',o.changes.length?o.changes.map(([l,n])=>`<div>• ${esc(l)} <span class="muted">×${n}</span></div>`).join(''):'<p class="muted">No formatting changes needed.</p>')+`</div></div>`}
  return sec('Clinical corrector: format, safety and completeness check',`<p class="muted">Fixes layout (headings, bullets, spacing, capitals), ISMP do-not-use abbreviations and units (U → units, QD → daily, cc → mL, trailing/leading zeros, µg → mcg), expands shorthand, then checks the note against what this CPS pathway expects and against live chart alerts. Rule-based and offline: review every change.</p>`+srcSel)+res}
 
+
+/* ===================== Progress Note (Dynamic Documentation style) ===================== */
+const PNSEC=[['ros','Review of Systems'],['exam','Physical Exam'],['vitals','Vitals & Measurements'],['io','Intake and Output'],['ap','Assessment and Plan'],['ordered','Ordered'],['meds','Medications'],['allergy','Allergies'],['labs','Lab Results'],['dx','Diagnostics (Last 24 Hours)'],['house','Housekeeping']];
+function PN(){if(!S.pn)S.pn={hidden:{},free:{},ros:'',exam:'',assess:'',tomorrow:'',prob:{},house:''};return S.pn}
+function pnSet(k,v){PN()[k]=v;save()}
+function pnProb(p,k,v){const P=PN();(P.prob[p]=P.prob[p]||{a:'',p:''})[k]=v;save()}
+function pnTime(t){return rfDate(t)+' '+fmtT(t)}
+function pStart(t){const d=new Date(t),s=new Date(d);s.setHours(6,0,0,0);if(d<s)s.setDate(s.getDate()-1);return s.getTime()}
+function pnVitals(){const t0=Date.now()-24*36e5,v=S.vitals.filter(x=>x.t>=t0),L=S.vitals[S.vitals.length-1];if(!L)return {txt:'No vitals charted in the last 24 hours.'};
+ const route=S.pt.birth?' (Axillary)':'',temps=v.map(x=>parseFloat(x.temp)).filter(x=>!isNaN(x)),f=k=>L[k]||'--';
+ const txt=`T: ${f('temp')} °C${route}  TMIN: ${temps.length?Math.min(...temps):'--'} °C${route}  TMAX: ${temps.length?Math.max(...temps):'--'} °C${route}  HR: ${f('hr')}${S.pt.birth?'(Apical)':''}  RR: ${f('rr')}  SpO₂: ${f('spo2')}%`+(L.glu?`  Glucose: ${L.glu} mmol/L`:'')+`\nWeight: ${S.pt.wt} kg (dosing)`;return {txt}}
+function pnIO(){const now=Date.now(),cur=pStart(now),cols=[cur,cur-864e5,cur-2*864e5];
+ const ent=[...S.io.map(x=>({t:x.t,type:x.type,ml:parseFloat(x.ml)||0,note:x.note||''})),...S.mar.filter(m=>m.status==='Given'&&/\bmL\b/.test(m.dose)).map(m=>({t:m.gt,type:'Med',ml:parseFloat(m.dose)||0,note:m.name}))];
+ const col=t=>cols.findIndex(c=>t>=c&&t<c+864e5);
+ const sumBy=(pred)=>cols.map((_,i)=>{const e=ent.filter(x=>col(x.t)===i&&pred(x));return e.length?Math.round(e.reduce((s,x)=>s+x.ml,0)*100)/100:null});
+ const cnt=(pred)=>cols.map((_,i)=>{const n=ent.filter(x=>col(x.t)===i&&pred(x)).length;return n||null});
+ const isIn=x=>['Feed','NG','IV','Med'].includes(x.type),isOut=x=>['Void','Emesis'].includes(x.type)&&x.ml>0;
+ const inSrc=[['Oral Intake mL',x=>x.type==='Feed'],['NG Feeds mL',x=>x.type==='NG'],['IV Fluids mL',x=>x.type==='IV'],['Medication / flush volume mL',x=>x.type==='Med']];
+ const outSrc=[['Urine Output mL',x=>x.type==='Void'&&x.ml>0],['Emesis mL',x=>x.type==='Emesis'&&x.ml>0]];
+ const cnts=[['Breastfeeding Count',x=>x.type==='Breastfeed'],['Stool Count',x=>x.type==='Stool'],['Urine Count',x=>x.type==='Void']];
+ const I=sumBy(isIn),O=sumBy(isOut),B=cols.map((_,i)=>I[i]==null&&O[i]==null?null:Math.round(((I[i]||0)-(O[i]||0))*100)/100);
+ const rows=[['h','Total Summary'],['r','Intake mL',I],['r','Output mL',O],['r','Fluid Balance',B],['h','Intake ('+inSrc.filter(([,p])=>ent.some(p)).length+')'],...inSrc.filter(([,p])=>ent.some(p)).map(([l,p])=>['r',l,sumBy(p)]),['r','Total',I],['h','Output ('+outSrc.filter(([,p])=>ent.some(p)).length+')'],...outSrc.filter(([,p])=>ent.some(p)).map(([l,p])=>['r',l,sumBy(p)]),['h','Counts ('+cnts.length+')'],...cnts.map(([l,p])=>['r',l,cnt(p)])];
+ const hd=cols.map((c,i)=>{const d=new Date(c);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getFullYear()).slice(2)+(i===0?' *':'')});
+ const fmtv=v=>v==null?'--':String(v);
+ const html=`<div class="muted">This visit (24 hour periods starting at 06:00)</div><table class="iot"><tr><th></th>${hd.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>r[0]==='h'?`<tr class="ioh"><td colspan="4">${esc(r[1])}</td></tr>`:`<tr><td>${esc(r[1])}</td>${r[2].map(v=>`<td>${fmtv(v)}</td>`).join('')}</tr>`).join('')}</table><div class="muted">* This column has not completed the indicated time period.</div>`;
+ const pad=(s,n)=>String(s).padEnd(n),rp=(s,n)=>String(s).padStart(n);
+ const txt='This visit (24 hour periods starting at 06:00)\n'+pad('',30)+hd.map(h=>rp(h,11)).join('')+'\n'+rows.map(r=>r[0]==='h'?r[1]:'  '+pad(r[1],28)+r[2].map(v=>rp(fmtv(v),11)).join('')).join('\n')+'\n* This column has not completed the indicated time period.';
+ const empty=!ent.length;return {html,txt,empty}}
+function medCern(o){const m=o.med;return o.name+', '+m.dose+' '+m.unit+(m.conc?' = '+r2(m.dose/m.conc)+' mL':'')+', '+m.route+', '+m.freq}
+function pnOrdered(){const t0=Date.now()-24*36e5,a=S.orders.filter(o=>o.signed&&o.signed>=t0&&o.status!=='Discontinued');
+ return a.length?a.map(o=>o.med?medCern(o)+(o.dx?', '+o.dx:'')+', '+pnTime(o.signed):o.name+(o.priority==='STAT'?' (STAT)':'')+', '+pnTime(o.signed)).join('\n'):'No orders signed in the last 24 hours.'}
+function pnMeds(){const a=S.orders.filter(o=>o.med&&o.status==='Ordered');return a.length?'Inpatient\n'+a.map(medCern).join('\n'):'No active inpatient medications.'}
+function pnLabs(){const t0=Date.now()-24*36e5,a=S.results.filter(r=>r.t>=t0&&!/Imaging|Assessment|Code record|Neuro/.test(r.cat));return a.length?a.map(r=>r.test+': '+r.val+(r.unit?' '+r.unit:'')+(r.flag?' ('+r.flag+')':'')+'  ['+fmtT(r.t)+']').join('\n'):'No lab results in the last 24 hours.'}
+function pnDx(){const t0=Date.now()-24*36e5,a=S.results.filter(r=>r.t>=t0&&/Imaging/.test(r.cat));return a.length?a.map(r=>r.test+': '+r.val).join('\n'):'No diagnostics in the last 24 hours.'}
+function pnSuggest(){const out=[];S.orders.filter(o=>o.status==='Pending').forEach(o=>out.push('Sign/clarify pending order: '+o.name));
+ alerts().filter(a=>a.lvl!=='tip'&&!/pending order/.test(a.msg)).forEach(a=>out.push(a.msg));
+ const nx=CUR().results[S.rel];if(nx)out.push('Follow up: '+nx.test);
+ CUR().dc.filter((x,i)=>!S.dc.includes(i)).slice(0,4).forEach(x=>out.push('Discharge criterion outstanding: '+x));
+ const P=PN();P.tomorrow=(P.tomorrow?P.tomorrow.trim()+'\n':'')+out.map(x=>'- '+x).join('\n');save();render();toast(out.length+' item(s) suggested for tomorrow')}
+function pnAP(){const P=PN();return (P.assess?'Assessment comment: '+P.assess.trim()+'\n\n':'')+S.problems.map((p,i)=>{const x=P.prob[p]||{};const os=S.orders.filter(o=>o.dx===p&&o.status==='Ordered').map(o=>o.name);return (i+1)+'. '+p+(x.a?'\n   Assessment: '+x.a.trim():'')+(x.p?'\n   Plan: '+x.p.trim():os.length?'\n   Plan: continue '+os.slice(0,6).join(', ')+(os.length>6?' …':''):'')}).join('\n')+(P.tomorrow?'\n\nPlan for tomorrow:\n'+P.tomorrow.trim():'')}
+function pnSecText(k){const P=PN();let t='';
+ if(k==='ros')t=P.ros||'';if(k==='exam')t=P.exam||'';if(k==='vitals')t=pnVitals().txt;if(k==='io')t=pnIO().txt;if(k==='ap')t=pnAP();if(k==='ordered')t=pnOrdered();if(k==='meds')t=pnMeds();
+ if(k==='allergy')t=S.pt.allergy==='No Known Allergies'?'No active allergies':S.pt.allergy==='Not reviewed'?'Allergies not reviewed':'Allergy present: review';if(k==='labs')t=pnLabs();if(k==='dx')t=pnDx();if(k==='house')t=P.house||'';
+ if(P.free[k])t=(t?t+'\n':'')+P.free[k].trim();return t}
+function pnText(){const P=PN();return 'PROGRESS NOTE (SIMULATION, synthetic patient)\n'+S.pt.name+' · MRN '+S.pt.mrn+' · Age '+ageStr()+' · Wt '+S.pt.wt+' kg · '+CUR().title+'\nDate of service: '+pnTime(Date.now())+' · Author: Training user\n\n'+PNSEC.filter(([k])=>!P.hidden[k]).map(([k,l])=>l+'\n'+(pnSecText(k)||'—')).join('\n\n')}
+function pnFree(k){PN().free[k]=PN().free[k]||'';PN()._open=k;render();setTimeout(()=>{const e=$('pnf_'+k);e&&e.focus()},30)}
+function pnHide(k,v){PN().hidden[k]=v;save();render()}
+function pnRefresh(k){if(k==='ap'||k==='ros'||k==='exam'||k==='house'){toast('Free-text section: edit directly')}else toast('Section refreshed from chart');render()}
+function pnSign(){S.signed.unshift({id:uid(),tpl:'Progress Note',t:Date.now(),text:pnText()});log('Signed progress note');save();render();toast('Progress note signed (simulation)')}
+function pnDemoIO(){const n=Date.now(),h=36e5,P=pStart(n);const add=(t,type,ml,note)=>S.io.push({t,type,ml:ml==null?'':String(ml),note});
+ add(P-864e5+3*h,'Breastfeed',null,'');add(P-864e5+6*h,'Feed',5,'EBM');add(P-864e5+5*h,'IV',50.6,'NS carrier: ampicillin');add(P-864e5+7*h,'IV',12.4,'NS carrier: gentamicin');add(P-864e5+9*h,'Breastfeed',null,'');add(P-864e5+12*h,'Breastfeed',null,'');add(P-864e5+15*h,'Breastfeed',null,'');add(P-864e5+18*h,'Breastfeed',null,'');
+ add(Math.min(n-h,P+2*h),'IV',1.2,'NS flush');add(Math.min(n-30*60e3,P+3*h),'IV',50.3,'NS carrier: gentamicin');add(Math.min(n-20*60e3,P+3.5*h),'Void',null,'');
+ S.io.sort((x,y)=>x.t-y.t);save();render();toast('Sample I&O loaded')}
+function vPNote(){const P=PN(),io=pnIO();
+ const box=(k,l,body,auto)=>P.hidden[k]?`<div class="pnsec off"><div class="pnh"><span>${l}</span><span class="pnact"><a onclick="pnHide('${k}',false)">Add back to note</a></span></div></div>`:
+  `<div class="pnsec"><div class="pnh"><span>${l}</span><span class="pnact">${auto?`<a onclick="pnRefresh('${k}')">Refresh this section</a>`:''}<a onclick="pnFree('${k}')">Insert free text</a><a onclick="pnHide('${k}',true)">Remove from note</a></span></div><div class="pnb">${body}${(P.free[k]!==undefined&&(P.free[k]||P._open===k))?`<textarea id="pnf_${k}" class="pnfree" placeholder="Free text" onchange="PN().free['${k}']=this.value;save()">${esc(P.free[k]||'')}</textarea>`:''}</div></div>`;
+ const pre=t=>`<pre class="pnpre">${esc(t)}</pre>`;
+ const ap=`<div class="fld"><label>Assessment comment (overall)</label><textarea class="pnta" placeholder="e.g. Clinically well, afebrile, feeding improving; culture no growth at 24 h" onchange="pnSet('assess',this.value)">${esc(P.assess)}</textarea></div>`+
+  S.problems.map((p,i)=>{const x=P.prob[p]||{};const os=S.orders.filter(o=>o.dx===p&&o.status==='Ordered').map(o=>o.name);return `<div class="pnprob"><b>${i+1}. ${esc(p)}</b>${os.length?`<div class="muted">Active orders: ${esc(os.join(', '))}</div>`:''}<div class="grid2"><textarea class="pnta" placeholder="Assessment / status today" onchange="pnProb(${JSON.stringify(p).replace(/"/g,'&quot;')},'a',this.value)">${esc(x.a||'')}</textarea><textarea class="pnta" placeholder="Plan (leave blank to auto-list active orders)" onchange="pnProb(${JSON.stringify(p).replace(/"/g,'&quot;')},'p',this.value)">${esc(x.p||'')}</textarea></div></div>`}).join('')+
+  `<div class="fld"><label>Plan for tomorrow <button class="sm" onclick="pnSuggest()">💡 Suggest from pathway &amp; alerts</button></label><textarea class="pnta" style="min-height:110px" placeholder="- Review blood culture at 36–48 h; stop antibiotics if negative and well&#10;- Repeat bilirubin&#10;- Advance feeds" onchange="pnSet('tomorrow',this.value)">${esc(P.tomorrow)}</textarea></div>`;
+ const main=box('ros','Review of Systems',`<textarea class="pnta" placeholder="e.g. Active suckling, normal chest movement, no apnea, voiding" onchange="pnSet('ros',this.value)">${esc(P.ros)}</textarea>`)+
+  box('exam','Physical Exam',`<textarea class="pnta" placeholder="General, HEENT, resp, CVS, abdo, skin, neuro: document findings assessed today" onchange="pnSet('exam',this.value)">${esc(P.exam)}</textarea>`)+
+  box('vitals','Vitals & Measurements',pre(pnVitals().txt),1)+
+  box('io','Intake and Output',io.html+(io.empty?`<div class="row"><button class="sm" onclick="go('iview')">Chart I&amp;O</button><button class="sm" onclick="pnDemoIO()">Load sample I&amp;O (demo)</button></div>`:''),1)+
+  box('ap','Assessment and Plan',ap)+box('ordered','Ordered',pre(pnOrdered()),1)+box('meds','Medications',pre(pnMeds()),1)+box('allergy','Allergies',pre(pnSecText('allergy')),1)+
+  box('labs','Lab Results',pre(pnLabs()),1)+box('dx','Diagnostics (Last 24 Hours)',pre(pnDx()),1)+
+  box('house','Housekeeping',`<textarea class="pnta" placeholder="Lines/IV access, code status, isolation, disposition, family update" onchange="pnSet('house',this.value)">${esc(P.house||'')}</textarea>`);
+ return sec('Progress Note · '+esc(S.pt.name)+' · '+pnTime(Date.now()),`<div class="pnwrap">${main}</div>`,`<button class="sm" onclick="dlg('Progress note preview','<pre class=&quot;note&quot;>'+esc(pnText())+'</pre>')">Preview</button><button class="sm" onclick="copyTxt(pnText())">Copy</button><button class="sm pri" onclick="CR.src='paste';CR.paste=pnText();go('correct');crRun()">✨ Correct</button><button class="sm" onclick="prDoc='pn';go('print')">🖨 Print</button><button class="sm ok" onclick="pnSign()">✔ Sign</button>`)}
+
 /* ===================== render ===================== */
 const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
 function go(v){view=v;render();window.scrollTo(0,0)}
@@ -1064,7 +1142,7 @@ function vResults(){const seq=CUR().results,cats=['All',...new Set(S.results.map
 function vIview(){const f=['temp','hr','rr','spo2'],R=CUR().vr;
  return sec('Vital signs flowsheet',`<div class="row noprint" style="margin-bottom:6px"><input id="v_temp" placeholder="Temp °C" size="7"><input id="v_hr" placeholder="HR" size="5"><input id="v_rr" placeholder="RR" size="5"><input id="v_spo2" placeholder="SpO₂ %" size="6"><input id="v_wob" placeholder="Work of breathing / score"><input id="v_perf" placeholder="Perfusion / CRT" size="12"><input id="v_glu" placeholder="Glucose mmol/L" size="10"><button class="pri" onclick="addVital()">Chart</button></div>
  <div class="tw"><table><tr><th>Time</th><th>Temp</th><th>HR</th><th>RR</th><th>SpO₂</th><th>WOB / score</th><th>Perfusion</th><th>Glucose</th></tr>${S.vitals.slice().reverse().map(v=>`<tr><td>${fmt(v.t)}</td>${f.map(k=>`<td class="${vflag(k,v[k])}">${esc(v[k])}</td>`).join('')}<td>${esc(v.wob)}</td><td>${esc(v.perf)}</td><td class="${v.glu&&parseFloat(v.glu)<2.6?'L':''}">${esc(v.glu)}</td></tr>`).join('')}</table></div><p class="muted">Teaching thresholds for this age: T ${R.temp.join('–')} · HR ${R.hr.join('–')} · RR ${R.rr.join('–')} · SpO₂ ≥${R.spo2[0]}</p>`)+
- sec('Intake & Output',`<div class="row noprint"><select id="io_t"><option>Feed</option><option>NG</option><option>IV</option><option>Void</option><option>Stool</option><option>Emesis</option></select><input id="io_ml" type="number" placeholder="mL" size="6"><input id="io_n" placeholder="Note"><button onclick="addIO()">Add</button></div><p><b>${esc(ioTxt())}</b></p>
+ sec('Intake & Output',`<div class="row noprint"><select id="io_t"><option>Feed</option><option>Breastfeed</option><option>NG</option><option>IV</option><option>Void</option><option>Stool</option><option>Emesis</option></select><input id="io_ml" type="number" placeholder="mL" size="6"><input id="io_n" placeholder="Note"><button onclick="addIO()">Add</button></div><p><b>${esc(ioTxt())}</b></p>
  <div class="tw"><table><tr><th>Time</th><th>Type</th><th>mL</th><th>Note</th></tr>${S.io.slice().reverse().map(x=>`<tr><td>${fmt(x.t)}</td><td>${esc(x.type)}</td><td>${esc(x.ml)}</td><td>${esc(x.note)}</td></tr>`).join('')}</table></div>`)}
 function vDocs(){const T=TPL();if(!T[docTpl])docTpl='hp';const d=draft(docTpl);
  return rfPanel()+`<div class="split"><div>`+sec('Note types',Object.entries(T).map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===docTpl?'pri':''}" onclick="docTpl='${k}';render()">${esc(t.name)}</button>`).join(''))+
@@ -1089,7 +1167,7 @@ function render(){
  const T=tabOf(view),pend=S.orders.filter(o=>o.status==='Pending').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).length;
  $('tabs').innerHTML=TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
- const V={alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
+ const V={pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
  $('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
