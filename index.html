@@ -1010,6 +1010,13 @@ function correctText(t){let txt=String(t||'');const ch={};
  if(/mg\/kg/.test(txt)===false&&/\b(ampicillin|gentamicin|cephalexin|dexamethasone|salbutamol|epinephrine|ceftriaxone)\b/i.test(txt))flags.push(['tip','Medication mentioned without mg/kg basis: add weight-based dose and dosing weight.']);
  if(/\bbag\b/i.test(txt)&&/culture/i.test(txt))flags.push(['red','Bag urine mentioned with culture: cultures need catheter, clean-catch or SPA specimens.']);
  alerts().filter(a=>a.lvl==='red').forEach(a=>flags.push(['red','Chart alert not addressed in note: '+a.msg]));
+ const ctx=(S.problems.join(' ')+' '+S.vitals.map(v=>v.wob).join(' ')+' '+S.caseText).toLowerCase(),v=lastVit();
+ const CON=[[/chest clear|no wheeze|no retractions|no grunting/i,/wheez|retraction|grunt|crackle|bronchiolitis|asthma|respiratory distress/,'Normal chest documented, but the chart shows respiratory findings (wheeze/retractions/grunting/crackles).'],
+  [/no distress/i,/prams? [4-9]|prams? 1[0-2]|moderate|severe|respiratory distress/,'"No distress" documented, but the chart records moderate/severe distress.'],
+  [/no cyanosis/i,null,'"No cyanosis" documented while the latest SpO₂ is below 90%.',v.spo2<90],
+  [/normal tone|symmetric moro/i,/sarnat|hypotoni|encephalopath/,'Normal neuro exam documented, but the chart records encephalopathy/hypotonia.'],
+  [/afebrile|no fever/i,null,'"Afebrile/no fever" documented while the latest temperature is ≥38 °C.',v.temp>=38]];
+ CON.forEach(([re,cx,msg,cond])=>{if(re.test(txt)&&(cond===undefined?cx.test(ctx):cond))flags.push(['red','Possible contradiction: '+msg+' Review the exam text.'])});
  return {text:txt,changes:Object.entries(ch),req,miss,flags}}
 let CR={src:'draft',out:null,paste:''};
 function crSource(){if(CR.src==='draft')return noteText(docTpl);if(CR.src==='rf')return S.rfText||'';return CR.paste||''}
@@ -1089,14 +1096,60 @@ function vPNote(){const P=PN(),io=pnIO();
  const ap=`<div class="fld"><label>Assessment comment (overall)</label><textarea class="pnta" placeholder="e.g. Clinically well, afebrile, feeding improving; culture no growth at 24 h" onchange="pnSet('assess',this.value)">${esc(P.assess)}</textarea></div>`+
   S.problems.map((p,i)=>{const x=P.prob[p]||{};const os=S.orders.filter(o=>o.dx===p&&o.status==='Ordered').map(o=>o.name);return `<div class="pnprob"><b>${i+1}. ${esc(p)}</b>${os.length?`<div class="muted">Active orders: ${esc(os.join(', '))}</div>`:''}<div class="grid2"><textarea class="pnta" placeholder="Assessment / status today" onchange="pnProb(${JSON.stringify(p).replace(/"/g,'&quot;')},'a',this.value)">${esc(x.a||'')}</textarea><textarea class="pnta" placeholder="Plan (leave blank to auto-list active orders)" onchange="pnProb(${JSON.stringify(p).replace(/"/g,'&quot;')},'p',this.value)">${esc(x.p||'')}</textarea></div></div>`}).join('')+
   `<div class="fld"><label>Plan for tomorrow <button class="sm" onclick="pnSuggest()">💡 Suggest from pathway &amp; alerts</button></label><textarea class="pnta" style="min-height:110px" placeholder="- Review blood culture at 36–48 h; stop antibiotics if negative and well&#10;- Repeat bilirubin&#10;- Advance feeds" onchange="pnSet('tomorrow',this.value)">${esc(P.tomorrow)}</textarea></div>`;
- const main=box('ros','Review of Systems',`<textarea class="pnta" placeholder="e.g. Active suckling, normal chest movement, no apnea, voiding" onchange="pnSet('ros',this.value)">${esc(P.ros)}</textarea>`)+
-  box('exam','Physical Exam',`<textarea class="pnta" placeholder="General, HEENT, resp, CVS, abdo, skin, neuro: document findings assessed today" onchange="pnSet('exam',this.value)">${esc(P.exam)}</textarea>`)+
+ const main=box('ros','Review of Systems',`<div class="row" style="margin-bottom:4px"><button class="sm pri" onclick="exPick('pn','ros')">＋ Insert default ROS</button></div><textarea class="pnta" placeholder="e.g. Active suckling, normal chest movement, no apnea, voiding" onchange="pnSet('ros',this.value)">${esc(P.ros)}</textarea>`)+
+  box('exam','Physical Exam',`<div class="row" style="margin-bottom:4px"><button class="sm pri" onclick="exPick('pn','exam')">＋ Insert default normal exam</button><span class="muted">General · HEENT · chest · cardiac · abdomen · skin (no jaundice/cyanosis) · GU · hips/MSK · neuro</span></div><textarea class="pnta" style="min-height:130px" placeholder="General, HEENT, resp, CVS, abdo, skin, neuro: document findings assessed today" onchange="pnSet('exam',this.value)">${esc(P.exam)}</textarea>`)+
   box('vitals','Vitals & Measurements',pre(pnVitals().txt),1)+
   box('io','Intake and Output',io.html+(io.empty?`<div class="row"><button class="sm" onclick="go('iview')">Chart I&amp;O</button><button class="sm" onclick="pnDemoIO()">Load sample I&amp;O (demo)</button></div>`:''),1)+
   box('ap','Assessment and Plan',ap)+box('ordered','Ordered',pre(pnOrdered()),1)+box('meds','Medications',pre(pnMeds()),1)+box('allergy','Allergies',pre(pnSecText('allergy')),1)+
   box('labs','Lab Results',pre(pnLabs()),1)+box('dx','Diagnostics (Last 24 Hours)',pre(pnDx()),1)+
   box('house','Housekeeping',`<textarea class="pnta" placeholder="Lines/IV access, code status, isolation, disposition, family update" onchange="pnSet('house',this.value)">${esc(P.house||'')}</textarea>`);
  return sec('Progress Note · '+esc(S.pt.name)+' · '+pnTime(Date.now()),`<div class="pnwrap">${main}</div>`,`<button class="sm" onclick="dlg('Progress note preview','<pre class=&quot;note&quot;>'+esc(pnText())+'</pre>')">Preview</button><button class="sm" onclick="copyTxt(pnText())">Copy</button><button class="sm pri" onclick="CR.src='paste';CR.paste=pnText();go('correct');crRun()">✨ Correct</button><button class="sm" onclick="prDoc='pn';go('print')">🖨 Print</button><button class="sm ok" onclick="pnSign()">✔ Sign</button>`)}
+
+
+/* ===================== default normal exam / ROS picker ===================== */
+const EXN=[['General','Alert, active, pink and well perfused, good cry, no distress, no dysmorphic features.'],
+ ['HEENT','Anterior fontanelle soft and flat, sutures normal; red reflex present bilaterally; palate intact; ears normally set; nares patent; no neck masses.'],
+ ['Chest / Respiratory','Equal air entry bilaterally, chest clear, no crackles or wheeze; no grunting, retractions or nasal flaring.'],
+ ['Cardiovascular','Heart rate regular, S1 S2 normal, no murmur; femoral pulses palpable and equal; CRT <3 s.'],
+ ['Abdomen','Soft, non-distended, no hepatosplenomegaly or masses; umbilical cord clean and dry, no periumbilical erythema.'],
+ ['Skin','No jaundice, no cyanosis, no pallor; no rash, petechiae or bruising.'],
+ ['Genitourinary','Normal external genitalia{testes}; anus patent.'],
+ ['Hips / Musculoskeletal','Barlow and Ortolani negative bilaterally; clavicles intact; moves all limbs symmetrically.'],
+ ['Spine','Straight, no sacral dimple, sinus or hair tuft.'],
+ ['Neurologic','Normal tone and activity, good suck, symmetric Moro and grasp reflexes.']];
+const EXC=[['General','Alert, interactive, well appearing, no distress, well hydrated.'],
+ ['HEENT','Normocephalic; tympanic membranes clear; pharynx normal; moist mucous membranes; no cervical lymphadenopathy; neck supple.'],
+ ['Chest / Respiratory','Equal air entry bilaterally, chest clear, no wheeze or crackles; no retractions; respiratory rate normal for age.'],
+ ['Cardiovascular','S1 S2 normal, no murmur; peripheral pulses normal; CRT <2 s.'],
+ ['Abdomen','Soft, non-tender, non-distended; no hepatosplenomegaly or masses; no CVA tenderness.'],
+ ['Skin','No jaundice, no cyanosis, no pallor; no rash or petechiae.'],
+ ['Genitourinary','Normal external genitalia.'],
+ ['Musculoskeletal','Full range of motion, no joint swelling or tenderness.'],
+ ['Neurologic','Alert, normal tone and power, moves all limbs symmetrically; no meningism.']];
+const ROSN=[['Constitutional','No fever or temperature instability, no lethargy.'],['Feeding','Feeding well, active suckling.'],['Respiratory','No apnea, cyanosis or increased work of breathing.'],['GI','No vomiting or abdominal distension; stooling.'],['GU','Voiding normally.'],['Skin','No jaundice or rash.']];
+const ROSC=[['Constitutional','No fever, no lethargy, eating and drinking normally.'],['Respiratory','No cough, wheeze or shortness of breath.'],['Cardiovascular','No color change or syncope.'],['GI','No vomiting, diarrhea or abdominal pain.'],['GU','No dysuria, frequency or decreased urine output.'],['Skin','No rash.'],['Neurologic','No headache, seizures or altered behaviour.']];
+const EXHINT={eos:{'Chest / Respiratory':'mild intermittent grunting, RR 66, no retractions','Skin':'no jaundice; acrocyanosis only','General':'mildly hypothermic, improved with warming'},
+ nrp:{'General':'lethargic, hypotonic (post-resuscitation)','Neurologic':'Sarnat: lethargy, hypotonia, weak suck, incomplete Moro','Chest / Respiratory':'ventilated via ETT, equal air entry'},
+ asthma:{'Chest / Respiratory':'expiratory wheeze throughout, suprasternal + scalene retractions, ↓ air entry bases (PRAM 6)','General':'speaking in phrases, mild distress'},
+ bronch:{'Chest / Respiratory':'diffuse crackles and wheeze, subcostal + intercostal retractions, RR 58','HEENT':'copious coryza; mucous membranes slightly dry','General':'tired but consolable'},
+ uti:{'Abdomen':'mild suprapubic tenderness, no CVA tenderness','General':'febrile, irritable, well between fever spikes','Genitourinary':'normal external genitalia, no labial adhesions'}};
+function exList(kind){const nb=!!S.pt.birth;let L=kind==='ros'?(nb?ROSN:ROSC):(nb?EXN:EXC);return L.map(([s,t])=>[s,t.replace('{testes}',S.pt.sex==='Male'?', testes descended bilaterally':'')])}
+let EXT=null;
+function exPick(target,kind){EXT={target,kind};const L=exList(kind),H=EXHINT[DB.cur]||{};
+ dlg((kind==='ros'?'Default Review of Systems':'Default physical exam')+' · '+(S.pt.birth?'Newborn':'Infant / child'),
+ `<p class="muted">Tick the systems you examined. Edit the normal text, or type an abnormal finding to replace it. Only document what you actually assessed.</p>
+ <div class="row" style="margin-bottom:6px"><button class="sm" onclick="document.querySelectorAll('.exck').forEach(x=>x.checked=true)">All</button><button class="sm" onclick="document.querySelectorAll('.exck').forEach(x=>x.checked=false)">None</button><button class="sm" onclick="document.querySelectorAll('.exab').forEach(x=>x.value='')">Clear abnormals</button></div>
+ <table><tr><th></th><th style="width:150px">System</th><th>Normal finding (editable)</th><th style="width:32%">Abnormal finding (replaces normal)</th></tr>${L.map(([s,t],i)=>`<tr${H[s]?' style="background:#fff6dc"':''}><td><input type="checkbox" class="exck" data-i="${i}" checked></td><td><b>${esc(s)}</b>${H[s]?'<div class="muted" style="color:#8a5a00">⚠ chart suggests abnormal</div>':''}</td><td><textarea class="exnm" data-i="${i}" style="min-height:44px;font-size:12px">${esc(t)}</textarea></td><td><textarea class="exab" data-i="${i}" style="min-height:44px;font-size:12px" placeholder="${esc(H[s]?'e.g. '+H[s]:'abnormal finding…')}"></textarea>${H[s]?`<button class="sm" onclick="this.previousElementSibling.value=${JSON.stringify(H[s]).replace(/"/g,'&quot;')}">use example</button>`:''}</td></tr>`).join('')}</table>
+ <label class="ck"><input type="checkbox" id="exrep"> Replace existing text (otherwise append)</label>`,
+ `<button onclick="closeDlg()">Cancel</button><button class="pri" onclick="exInsert()">Insert into note</button>`)}
+function exInsert(){const L=exList(EXT.kind),nm=[...document.querySelectorAll('.exnm')],ab=[...document.querySelectorAll('.exab')];
+ const lines=[...document.querySelectorAll('.exck')].filter(c=>c.checked).map(c=>{const i=+c.dataset.i,abn=ab[i].value.trim();return L[i][0]+': '+(abn?'ABNORMAL: '+abn:nm[i].value.trim())});
+ if(!lines.length){toast('No systems selected');return}const txt=lines.join('\n'),rep=$('exrep').checked;
+ const join=(old)=>rep||!String(old||'').trim()?txt:String(old).trim()+'\n'+txt;
+ const [kind,tpl,idx]=EXT.target.split(':');
+ if(kind==='pn'){const P=PN();if(EXT.kind==='ros')P.ros=join(P.ros);else P.exam=join(P.exam)}
+ else if(kind==='hp'){const T=TPL()[tpl],name=T.f[+idx][0],d=draft(tpl);let old=d[name]||'';if(!rep)old=old.split('\n').filter(l=>!/__|\[Document actual/.test(l)).join('\n');d[name]=rep?(old.split('\n').filter(l=>/^Age |Vitals:/.test(l)).join('\n')+'\n'+txt).trim():join(old)}
+ log('Inserted default '+(EXT.kind==='ros'?'ROS':'exam')+' ('+lines.length+' systems)');closeDlg();save();render();toast(lines.length+' system(s) inserted')}
 
 /* ===================== render ===================== */
 const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
@@ -1147,7 +1200,7 @@ function vIview(){const f=['temp','hr','rr','spo2'],R=CUR().vr;
 function vDocs(){const T=TPL();if(!T[docTpl])docTpl='hp';const d=draft(docTpl);
  return rfPanel()+`<div class="split"><div>`+sec('Note types',Object.entries(T).map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===docTpl?'pri':''}" onclick="docTpl='${k}';render()">${esc(t.name)}</button>`).join(''))+
  sec('Signed notes',S.signed.map(n=>`<div><a href="#" onclick="viewNote('${n.id}');return false">${esc(n.tpl)}</a><br><span class="muted">${fmt(n.t)}</span></div>`).join('<hr>')||'<span class="muted">None</span>')+`</div><div>`+
- sec(esc(T[docTpl].name),T[docTpl].f.map(([k],i)=>`<div class="fld"><label>${esc(k)} <button class="sm noprint" title="Refresh from chart" onclick="refreshField('${docTpl}',${i})">↻ from chart</button></label><textarea style="min-height:${/Plan|exam|HPI|Results|Investigations|course|Decision|timeline|trend/i.test(k)?140:70}px" onchange="setField('${docTpl}',${i},this.value)">${esc(d[k])}</textarea></div>`).join(''),
+ sec(esc(T[docTpl].name),T[docTpl].f.map(([k],i)=>`<div class="fld"><label>${esc(k)} <button class="sm noprint" title="Refresh from chart" onclick="refreshField('${docTpl}',${i})">↻ from chart</button>${/examination|Objective/i.test(k)?` <button class="sm pri noprint" onclick="exPick('hp:${docTpl}:${i}','exam')">＋ Default normal exam</button>`:''}</label><textarea style="min-height:${/Plan|exam|HPI|Results|Investigations|course|Decision|timeline|trend/i.test(k)?140:70}px" onchange="setField('${docTpl}',${i},this.value)">${esc(d[k])}</textarea></div>`).join(''),
  `<button class="sm" onclick="resetDraft(docTpl)">↺ Rebuild</button><button class="sm" onclick="previewNote()">Preview</button><button class="sm" onclick="copyTxt(noteText(docTpl))">Copy</button><button class="sm" onclick="dl(TPL()[docTpl].name.replace(/\\W+/g,'_')+'.txt',noteText(docTpl),'text/plain')">.txt</button><button class="sm" onclick="mail(TPL()[docTpl].name,noteText(docTpl))">Email</button><button class="sm pri" onclick="CR.src='draft';CR.out=null;go('correct');crRun()">✨ Correct</button><button class="sm ok" onclick="signNote(docTpl)">✔ Sign</button>`)+`</div></div>`}
 function previewNote(){dlg('Preview',`<pre class="note">${esc(noteText(docTpl))}</pre>`)}
 function vProblems(){if(selProb>=S.problems.length)selProb=0;const txt=S.problems[selProb]||'',hit=txt?ordersForProblem(txt):[];
