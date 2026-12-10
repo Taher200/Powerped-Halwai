@@ -593,6 +593,58 @@ CASES.uti.alerts=h=>{const r=[],ab=/^Cephalexin|^Amoxicillin|^Trimethoprim|^Cefi
 CASES.uti.tips=['Collect a reliable specimen (catheter if not toilet trained) BEFORE antibiotics; bag urine is for urinalysis only.','Diagnosis needs pyuria (or LE + nitrite) PLUS significant growth: catheter ≥5×10⁷ CFU/L, clean-catch ≥10⁸ CFU/L.','First-line oral: cephalexin 100 mg/kg/day ÷ QID (febrile); 50 mg/kg/day for cystitis.','Duration: febrile UTI 7–10 days; cystitis 3–5 days. No end-of-treatment culture.','IV only if systemically ill, vomiting or complicated; switch to oral at 48–72 h.','RBUS within 6 weeks for first febrile UTI <24 months; VCUG only if US abnormal.','Follow cultures to de-escalate or stop; document baseline creatinine in pyelonephritis.'];
 CASES.uti.req=[['Specimen method',/catheter|clean-catch|midstream|suprapubic|SPA/i],['Urinalysis result',/urinalysis|LE |leukocyte|nitrite|pyuria/i],['Culture result / threshold',/culture|CFU/i],['Antibiotic with dose',/(cephalexin|amoxicillin|trimethoprim|cefixime|gentamicin|ceftriaxone)[^\n]{0,40}\d+\s?mg/i],['Duration',/\d+\s?(–|-|to)\s?\d+\s?days|\d+ days/i],['Fever course',/febrile|afebrile|fever/i],['Renal/bladder ultrasound',/ultrasound|RBUS|US/],['Return precautions / follow-up',/return|follow-up|follow up/i]];
 
+/* ===================== discharge order sets (per pathway) ===================== */
+const DC_EDU_NB=['Patient Care','Caregiver Education & Return Precautions','Return for temperature ≥38.0 °C or <36.5 °C, poor feeding, lethargy, breathing difficulty, apnea or color change, vomiting, worsening jaundice, fewer than 6 wet diapers/day after day 5','Routine',1];
+CASES.eos.dcset=[
+ ['Admission','Discharge Home','Discharge home with parents today; condition good','Routine',1,{si:'See caregiver discharge instructions'}],
+ ['Diet','Breastfeeding on Demand','Breastfeed on cue 8–12 times/day; supplement only if indicated','Routine',1],
+ ['Diet','Infant Formula on Demand','Term formula 0.68 kcal/mL on cue (if not breastfeeding, or maternal HIV positive/unknown)','Routine',0],
+ ['Medications','Cholecalciferol (Vitamin D3)','PO daily for breastfed infants','Routine',1,{med:{fixed:400,unit:'units',route:'PO',freq:'daily'},note:'Reference: 400 units PO daily.',si:'1 drop by mouth once daily; give on nipple or clean spoon'}],
+ ['Consults','Follow-up Appointment','{fuWhere} in {fu} {fuNote}. Review weight, feeding, jaundice and newborn screen','Routine',1],
+ ['Laboratory','Outpatient Bilirubin Check','TcB/TSB 24–48 h after discharge if jaundiced or bilirubin above low-risk zone','Routine',0],
+ ['Consults','Newborn Screen Result Follow-up','Primary care to confirm newborn screening, CCHD and hearing results','Routine',1],
+ ['Patient Care','Car Seat & Safe Sleep Teaching','Rear-facing car seat; back to sleep in own crib, no loose bedding','Routine',1],
+ DC_EDU_NB];
+CASES.nrp.dcset=[
+ ['Admission','Discharge Home','Discharge home after cooling course and neuro assessment; condition stable','Routine',1,{si:'See caregiver discharge instructions'}],
+ ['Diet','Breastfeeding / Expressed Breast Milk on Demand','On cue 8–12 times/day; record feeds for first visit','Routine',1],
+ ['Diet','Infant Formula on Demand','Term formula on cue if not breastfeeding','Routine',0],
+ ['Medications','Cholecalciferol (Vitamin D3)','PO daily for breastfed infants','Routine',1,{med:{fixed:400,unit:'units',route:'PO',freq:'daily'},si:'1 drop by mouth once daily'}],
+ ['Consults','Follow-up Appointment','{fuWhere} in {fu} {fuNote}. Weight, feeding, tone','Routine',1],
+ ['Consults','Neonatal Follow-up / Developmental Clinic','High-risk infant follow-up (HIE) per program schedule','Routine',1],
+ ['Consults','Pediatric Neurology','Clinic 4–6 weeks: review MRI and EEG','Routine',1],
+ ['Procedures','Repeat Audiology Assessment','High-risk hearing follow-up','Routine',1],
+ DC_EDU_NB];
+CASES.asthma.dcset=[
+ ['Admission','Discharge Home','Discharge home: PRAM 0–3 sustained, SpO₂ ≥92% room air','Routine',1,{si:'See asthma action plan'}],
+ ['Diet','Regular Diet for Age','Encourage oral fluids','Routine',1],
+ ['Medications','Salbutamol MDI 100 mcg/puff + spacer','Per written action plan; when wheezy','Routine',1,{med:{band:[{lt:20,dose:5,label:'<20 kg'},{dose:10,label:'≥20 kg'}],unit:'puffs',route:'INH (MDI+spacer)',freq:'q4h PRN'},si:'Use with spacer; see action plan; return if needed more than every 4 h'}],
+ ['Medications','Fluticasone MDI (ICS controller) + spacer','Daily controller, low dose for age (verify with CTS/formulary)','Routine',1,{med:{fixed:100,unit:'mcg',route:'INH (MDI+spacer)',freq:'BID'},note:'Low-dose ICS for 6–11 y is ≤200 mcg/day fluticasone (CTS); verify product.',si:'2 puffs of 50 mcg twice daily with spacer; rinse mouth after'}],
+ ['Medications','Dexamethasone (second dose)','PO once tomorrow, if local 2-dose protocol','Routine',0,{med:{perKg:0.3,unit:'mg',route:'PO',freq:'once'},si:'Give tomorrow morning'}],
+ ['Patient Care','Written Asthma Action Plan + Spacer Technique','Teach-back completed; trigger and smoke avoidance','Routine',1],
+ ['Consults','Follow-up Appointment','{fuWhere} in {fu} {fuNote}. Review control, adherence, technique','Routine',1],
+ ['Consults','Asthma Education Program Referral','Certified respiratory educator','Routine',0],
+ ['Patient Care','Return Precautions','Return if salbutamol needed more often than q4h, difficulty speaking, drowsiness or blue lips','Routine',1]];
+CASES.bronch.dcset=[
+ ['Admission','Discharge Home','SpO₂ ≥90% in room air, adequate intake, improving work of breathing','Routine',1,{si:'See caregiver discharge instructions'}],
+ ['Diet','Breastfeeding / Formula: Small Frequent Feeds','Offer smaller, more frequent feeds; expect at least half of usual intake','Routine',1],
+ ['Patient Care','Nasal Saline + Gentle Suction','Before feeds and sleep as needed','Routine',1,{si:'2–3 drops each nostril, then bulb suction'}],
+ ['Medications','Acetaminophen','PO q4–6h PRN fever/discomfort (max 75 mg/kg/day)','Routine',1,{med:{perKg:15,unit:'mg',route:'PO',freq:'q4–6h PRN'},si:'Use the syringe supplied; maximum 5 doses in 24 h'}],
+ ['Consults','Follow-up Appointment','{fuWhere} in {fu} {fuNote}. Breathing, hydration, weight','Routine',1],
+ ['Patient Care','Smoke-free Home Counselling','','Routine',1],
+ ['Patient Care','Return Precautions','Return for apnea, blue color, worsening breathing, intake less than half of usual, fewer wet diapers','Routine',1]];
+CASES.uti.dcset=[
+ ['Admission','Discharge Home','Afebrile/improving, tolerating oral antibiotic and fluids','Routine',1,{si:'See caregiver discharge instructions'}],
+ ['Diet','Regular Diet for Age + Oral Fluids','Encourage fluids','Routine',1],
+ ['Medications','Cephalexin','PO q6h to complete 7–10 days total (febrile UTI); adjust to susceptibility','Routine',1,{med:{perKg:25,unit:'mg',route:'PO',freq:'q6h'},si:'Complete the full course (total 7–10 days from first dose), even if well'}],
+ ['Medications','Acetaminophen','PO q4–6h PRN fever (max 75 mg/kg/day)','Routine',1,{med:{perKg:15,unit:'mg',route:'PO',freq:'q4–6h PRN'}}],
+ ['Imaging','Renal and Bladder Ultrasound (outpatient)','Within 6 weeks: first febrile UTI, age <24 months','Routine',1],
+ ['Consults','Follow-up Appointment','{fuWhere} in {fu} {fuNote}. Reassess fever; review culture and ultrasound','Routine',1],
+ ['Patient Care','Culture Result Call-back','Confirm susceptibility matches discharge antibiotic','Routine',1],
+ ['Patient Care','Return Precautions','Return for fever >48 h on treatment, vomiting, lethargy; early urine testing with future unexplained fevers','Routine',1]];
+CASES.asthma.homeMeds=[['Salbutamol MDI 100 mcg/puff','2–4 puffs PRN (using >3×/week)']];
+const DC_FU={eos:["Pediatrician's office",'2 weeks'],nrp:["Pediatrician's office",'1 week'],asthma:['Primary care / pediatrician office','1–2 weeks'],bronch:['Primary care / pediatrician office','2–3 days'],uti:['Primary care / pediatrician office','48–72 h']};
+
 /* ===================== utilities ===================== */
 const LS='pcsim_peds_multi_v3';
 const $=id=>document.getElementById(id);
@@ -927,7 +979,7 @@ function rfPanel(){const nb=!!S.pt.birth,f=S.rfFmt||(nb?'newborn':'pedadm');
 /* ===================== 4-tab shell: Pathway · Orders · Document · Print ===================== */
 const TABS=[
  ['path','1 · Pathway','Choose pathway & problem',[['pathway','Pathway & problems'],['cases','Case library'],['refs','Guideline']]],
- ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['alerts','Alerts & CPS tips']]],
+ ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['dcorders','🏠 Discharge orders'],['alerts','Alerts & CPS tips']]],
  ['doc','3 · Document','Chart & write notes',[['pnote','Progress note'],['docs','Notes & reformat'],['correct','✨ Clinical corrector'],['iview','Vitals & I&O'],['discharge','🏠 Discharge flow']]],
  ['print','4 · Print','Print, email, export',[['print','Print & export'],['help','Help']]]];
 const ALIAS={problems:'pathway',provider:'pathway'};
@@ -1211,8 +1263,10 @@ function vProblems(){if(selProb>=S.problems.length)selProb=0;const txt=S.problem
  return `<div class="split" style="grid-template-columns:minmax(260px,1fr) 2fr"><div>${left}</div><div>${right}</div></div>`}
 /* ===================== Discharge flow ===================== */
 function C(cat,name,details,pri,def,extra){return Object.assign({cat,name,details,pri:pri||'Routine',def:!!def},extra||{})}
-function DCF(){if(!S.dcf){const c=CUR();S.dcf={well:false,suck:false,fuWhere:S.pt.birth?"Pediatrician's office":'Primary care / pediatrician office',fu:S.pt.birth?'2 weeks':'48–72 h',fuNote:'if no problems and doing well; earlier if any concern',reason:c.id==='eos'?'Blood culture negative at 48 h; clinically well, afebrile, sucking well':'Clinically improved; discharge criteria met',ver:false,signedSum:0,si:dcfSIdefault()}}
+function DCF(){if(!S.dcf){const c=CUR();S.dcf={well:false,suck:false,fuWhere:(DC_FU[c.id]||[])[0]||'Primary care / pediatrician office',fu:(DC_FU[c.id]||[])[1]||'1 week',fuNote:'if no problems and doing well; earlier if any concern',reason:c.id==='eos'?'Blood culture negative at 48 h; clinically well, afebrile, sucking well':'Clinically improved; discharge criteria met',ver:false,signedSum:0,si:dcfSIdefault()}}
  if(S.dcf.si===undefined)S.dcf.si=dcfSIdefault();
+ if(!S.homeMeds)S.homeMeds=(CUR().homeMeds||[]).map(([n,d])=>({id:'h'+uid(),name:n,dose:d}));
+ if(!S.pxs)S.pxs={};
  if(!S.wts){S.wts=S.pt.birth?[{t:new Date(S.pt.birth).getTime(),g:Math.round((S.pt.bw||S.pt.wt)*1000),note:'Birth weight'}]:[{t:Date.now()-36e5,g:Math.round(S.pt.wt*1000),note:'Admission weight'}]}return S.dcf}
 function dcfSet(k,v){DCF()[k]=v;save();render()}
 function wtAdd(){const g=parseFloat($('wt_g').value);if(!(g>300&&g<150000)){toast('Enter weight in grams');return}S.wts.push({t:Date.now(),g:Math.round(g),note:$('wt_n').value||''});log('Weight charted: '+g+' g');save();render()}
@@ -1228,13 +1282,11 @@ function dcfStop(){const ids=[...document.querySelectorAll('.stx:checked')].map(
  S.orders.filter(o=>/Antibiotic Stop Review/.test(o.name)&&o.status==='Ordered').forEach(o=>{o.status='Completed';log('Completed: '+o.name)});
  const lab=S.problems.findIndex(p=>/sepsis/i.test(p)&&!/ruled out/i.test(p));if(lab>=0&&cultNeg())S.problems[lab]=S.problems[lab]+': ruled out (blood culture negative at 48 h)';
  save();render();toast(ids.length+' order(s) stopped')}
-function dcfComps(){const d=DCF(),c=CUR(),nb=!!S.pt.birth,hivOk=S.results.some(r=>/rapid HIV/.test(r.test)&&/NON/i.test(r.val));const L=[
- C('Admission','Discharge Home','Discharge home with parents/caregivers today. Condition: good. '+(d.reason||''),'Routine',1,{si:'See caregiver discharge instructions'})];
- if(nb){L.push(C('Diet',hivOk||c.id!=='eos'?'Breastfeeding on Demand':'Infant Formula on Demand',hivOk||c.id!=='eos'?'Breastfeed on cue 8–12 times/day; supplement only if indicated':'Term formula on cue (maternal HIV result pending/positive: no breast milk)','Routine',1));
-  L.push(C('Medications','Cholecalciferol (Vitamin D3)','PO daily for breastfed infants (and formula intake <1 L/day)','Routine',1,{med:{fixed:400,unit:'units',route:'PO',freq:'daily'},note:'Reference: 400 units PO daily.',si:'1 drop by mouth once daily; give on nipple or clean spoon'}))}
- L.push(C('Consults','Follow-up Appointment',d.fuWhere+' in '+d.fu+' '+(d.fuNote||'')+'. Bring discharge summary; review weight, feeding, jaundice'+(nb?', newborn screen results':''),'Routine',1));
- L.push(C('Patient Care','Caregiver Education & Return Precautions',nb?'Return for temperature ≥38.0 °C or <36.5 °C, poor feeding, lethargy, breathing difficulty, apnea or color change, vomiting, worsening jaundice, fewer than 6 wet diapers/day after day 5':'Return for worsening symptoms per pathway (fever >48 h, breathing difficulty, poor intake, lethargy)','Routine',1));
- return L}
+function dcFill(s){const d=DCF();return fill(s).replace(/\{fuWhere\}/g,d.fuWhere).replace(/\{fu\}/g,d.fu).replace(/\{fuNote\}/g,d.fuNote||'')}
+function dcsetComps(){const c=CUR(),hivOk=S.results.some(r=>/rapid HIV/.test(r.test)&&/NON/i.test(r.val));
+ return (c.dcset||[]).map(x=>{const o=Array.isArray(x)?Object.assign({cat:x[0],name:x[1],details:x[2],pri:x[3]||'Routine',def:!!x[4]},x[5]||{}):Object.assign({},x);o.details=dcFill(o.details);
+  if(c.id==='eos'&&!hivOk){if(/^Breastfeeding/.test(o.name))o.def=false;if(/Formula/.test(o.name))o.def=true}return o})}
+function dcfComps(){return dcsetComps().filter(x=>x.def)}
 function dcfOrder(){const d=DCF(),act=activeNames();let n=0;dcfComps().forEach(cp=>{if(act.has(cp.name))return;const o=mkOrder('Discharge',cp);if(o.med&&d.ver)o.verified=true;S.orders.push(o);n++});log('Discharge orders added: '+n);save();
  if(!d.ver&&S.orders.some(o=>o.status==='Pending'&&o.med&&!o.verified)){render();toast(n+' discharge order(s) added. Verify the medication, then sign.');go('sign');return}
  signAll();render()}
@@ -1252,11 +1304,15 @@ function dcfSummary(){const c=CUR(),d=DCF(),w=wtInfo(),p=S.pt,stopped=S.orders.f
  const dmeds=S.orders.filter(o=>o.plan==='Discharge'&&o.med&&o.status!=='Discontinued');
  const L=[];L.push('DISCHARGE SUMMARY (SIMULATION, synthetic patient)');
  L.push('Patient: '+p.name+' · MRN '+p.mrn+' · '+p.sex+(p.birth?' · DOB '+rfDate(p.birth)+' '+fmtT(p.birth):'')+' · Age at discharge '+ageStr()+(p.birth?' · GA '+p.ga:'')+'\nAdmission: '+c.title+' · Discharge date: '+pnTime(Date.now())+' · Attending: '+p.attending);
- L.push('DIAGNOSES\n'+S.problems.map((x,i)=>(i+1)+'. '+x).join('\n'));
+ L.push('DISCHARGE DIAGNOSES\n'+dxTxt());
+ if((S.homeMeds||[]).length)L.push('HOME MEDICATIONS (PRIOR TO ADMISSION)\n'+S.homeMeds.map(h=>'- '+h.name+(h.dose?', '+h.dose:'')).join('\n'));
+ L.push('DISCHARGE FEEDING / DIET\n'+(S.orders.filter(o=>o.plan==='Discharge'&&o.cat==='Diet'&&o.status!=='Discontinued').map(o=>'- '+o.name+': '+o.details).join('\n')||'- __'));
+ L.push('FOLLOW-UP APPOINTMENTS & REFERRALS\n'+(S.orders.filter(o=>o.plan==='Discharge'&&/Consults|Imaging|Laboratory|Procedures/.test(o.cat)&&o.status!=='Discontinued').map(o=>'- '+o.name+': '+o.details).join('\n')||'- '+d.fuWhere+' in '+d.fu));
  let course=c.id==='eos'?'Term infant admitted at ~2 h of age with suspected early-onset sepsis (PROM ~96 h, no prenatal care, hypothermia 36.1 °C, transient grunting and SpO₂ 90%). Blood culture drawn before antibiotics; empiric ampicillin + gentamicin started. '+(cultNeg48()?'Blood culture: no growth at 48 h. ':'Blood culture: '+(S.results.filter(r=>/culture/i.test(r.test)).map(r=>r.val).pop()||'pending')+'. ')+(abx.length?'Antibiotics stopped'+(abxH!=null?' after ~'+abxH+' h':'')+' ('+abx[0].dcWhy+'). ':'Antibiotics: still active. ')+(stopped.some(o=>/D10W|NPO|IV Isotonic|Peripheral IV/.test(o.name))?'IV fluids/access discontinued. ':'')+'Temperature stable in open crib; respiratory symptoms resolved. '+(d.suck?'Feeding well with active suckling. ':'')
   :c.course;
  L.push('HOSPITAL COURSE\n'+course);
- if(w)L.push('WEIGHT & FEEDING\nBirth/admission weight '+w.b+' g · discharge weight '+w.l+' g ('+(w.d>=0?'+':'')+w.d+' g in last 24 h; '+(w.pct>=0?'+':'')+w.pct+'% vs birth; nadir '+w.nadirPct+'%)\n'+(S.wts.map(x=>'  '+pnTime(x.t)+': '+x.g+' g'+(x.note?' ('+x.note+')':'')).join('\n'))+'\nFeeding: '+(d.suck?'active suckling, feeding well':'__')+'. '+ioTxt());
+ if(w&&!p.birth)L.push('WEIGHT & INTAKE\nWeight '+S.pt.wt+' kg (dosing). Oral intake: '+(d.well?'tolerating diet and fluids':'__')+'.');
+ else if(w)L.push('WEIGHT & FEEDING\nBirth/admission weight '+w.b+' g · discharge weight '+w.l+' g ('+(w.d>=0?'+':'')+w.d+' g in last 24 h; '+(w.pct>=0?'+':'')+w.pct+'% vs birth; nadir '+w.nadirPct+'%)\n'+(S.wts.map(x=>'  '+pnTime(x.t)+': '+x.g+' g'+(x.note?' ('+x.note+')':'')).join('\n'))+'\nFeeding: '+(d.suck?'active suckling, feeding well':'__')+'. '+ioTxt());
  L.push('KEY RESULTS\n'+resultsTxt());
  L.push('DISCONTINUED THERAPY\n'+(stopped.length?stopped.map(o=>'- '+o.name+' (stopped '+pnTime(o.dcT)+')').join('\n'):'- none'));
  L.push('DISCHARGE MEDICATION RECONCILIATION\n'+reconTxt());
@@ -1280,7 +1336,7 @@ function reconRows(){const R=(S.recon=S.recon||{rows:{},signed:0}).rows,rows=[];
   else if(/IV|IM|ET|IO/.test(o.med.route)){def='Stop';why='Inpatient-only (parenteral)'}
   else{def='Continue';why='Continue at home'}
   rows.push({id:o.id,src:o.plan==='Discharge'?'New':'Inpatient',name:o.name,dose:doseTxt(o.med)+' '+o.med.freq,def,why,si:o.si||''})});
- (S.homeMeds||[]).forEach(h=>rows.push({id:h.id,src:'Home',name:h.name,dose:h.dose,def:'Continue',why:'Home medication',si:''}));
+ (S.homeMeds||[]).forEach(h=>{const k=h.name.toLowerCase().split(/[ (,]/)[0],rep=rows.find(r=>r.src==='New'&&r.name.toLowerCase().startsWith(k));rows.push({id:h.id,src:'Home',name:h.name,dose:h.dose,def:rep?'Stop':'Continue',why:rep?'Replaced by discharge prescription: '+rep.name:'Home medication',si:''})});
  rows.forEach(r=>{const x=R[r.id];r.act=x?x.act:r.def;r.note=x&&x.note!=null?x.note:r.why;r.si=x&&x.si!=null?x.si:r.si});return rows}
 function reconSet(id,k,v){const R=S.recon.rows;R[id]=R[id]||{};R[id][k]=v;S.recon.signed=0;save()}
 function reconSign(){const rows=reconRows();rows.forEach(r=>{S.recon.rows[r.id]={act:r.act,note:r.note,si:r.si};const o=S.orders.find(x=>x.id===r.id);if(o&&r.si)o.si=r.si});S.recon.signed=Date.now();log('Discharge medication reconciliation signed ('+rows.length+' meds)');save();render();toast('Medication reconciliation signed')}
@@ -1291,6 +1347,31 @@ function vRecon(){const rows=reconRows(),sig=S.recon&&S.recon.signed;
  return `<div class="muted" style="margin-bottom:4px">Review every medication: Continue, Stop or New Rx. Special Instructions print on the discharge summary and prescription list.</div>
  <div class="tw"><table><tr><th>Medication</th><th>Source</th><th>Dose / frequency</th><th style="width:130px">Action</th><th>Special Instructions</th><th>Reason / comment</th></tr>${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td><span class="tag">${r.src}</span></td><td>${esc(r.dose)}</td><td><select onchange="reconSet('${r.id}','act',this.value);render()">${['Continue','Stop','New Rx'].map(x=>`<option ${x===r.act?'selected':''}>${x}</option>`).join('')}</select></td><td><input style="width:100%" value="${esc(r.si)}" placeholder="${r.act==='Stop'?'—':'e.g. 1 drop on nipple once daily'}" onchange="reconSet('${r.id}','si',this.value)"></td><td><input style="width:100%" value="${esc(r.note)}" onchange="reconSet('${r.id}','note',this.value)"></td></tr>`).join('')||'<tr><td colspan="6" class="muted">No medications yet.</td></tr>'}</table></div>
  <div class="row" style="margin-top:6px"><input id="hm_n" placeholder="Add home medication" style="width:220px"><input id="hm_d" placeholder="Dose / frequency" style="width:180px"><button class="sm" onclick="homeMedAdd()">＋ Add home med</button><span style="flex:1"></span><button class="${sig?'ok':'pri'}" onclick="reconSign()">${sig?'✔ Reconciled '+fmtT(sig)+' (re-sign)':'✔ Sign medication reconciliation'}</button></div>`}
+
+
+const PXST=['Ongoing','Resolved','Ruled out','Improving','Chronic'];
+function pxStatus(p){if(S.pxs&&S.pxs[p])return S.pxs[p];if(/ruled out/i.test(p))return 'Ruled out';if(/^Term|AGA|healthy|previously/i.test(p))return 'Chronic';return 'Ongoing'}
+function pxSet(p,v){DCF();S.pxs[p]=v;save();render()}
+function dxTxt(){DCF();return S.problems.map((p,i)=>(i+1)+'. '+p+' — '+pxStatus(p)+(S.primDx===p?' (principal diagnosis)':'')).join('\n')}
+function dcSel(){const L=dcsetComps();return [...document.querySelectorAll('.dcx:checked')].map(x=>({p:{name:'Discharge'},c:L[+x.value]}))}
+function dcTurn(){const s=dcSel();if(!s.length){toast('Select discharge orders');return}startTurnList(s,'',false)}
+function dcQuick(){const s=dcSel(),act=activeNames();let n=0;s.forEach(x=>{if(act.has(x.c.name))return;S.orders.push(mkOrder('Discharge',x.c));n++});log('Discharge orders added: '+n);save();render();toast(n+' discharge order(s) added to Orders for Signature')}
+function homeMedDel(id){S.homeMeds=S.homeMeds.filter(h=>h.id!==id);save();render()}
+function vDCOrders(){const c=CUR(),d=DCF(),L=dcsetComps(),G=[['Disposition',['Admission']],['Feeding / Diet',['Diet']],['Home medications / new prescriptions',['Medications']],['Follow-up & referrals',['Consults','Imaging','Laboratory','Procedures']],['Education & instructions',['Patient Care']]];
+ const pend=S.orders.filter(o=>o.status==='Pending'&&o.plan==='Discharge').length;
+ const probs=`<table><tr><th>Principal</th><th>Problem / diagnosis</th><th style="width:150px">Status at discharge</th><th>Linked active orders</th></tr>${S.problems.map((p,i)=>`<tr><td><input type="radio" name="pdx" ${S.primDx===p?'checked':''} onchange="S.primDx=S.problems[${i}];save();render()"></td><td><b>${esc(p)}</b></td><td><select onchange="pxSet(S.problems[${i}],this.value)">${PXST.map(x=>`<option ${x===pxStatus(p)?'selected':''}>${x}</option>`).join('')}</select></td><td class="muted">${esc(S.orders.filter(o=>o.dx===p&&o.status==='Ordered').map(o=>o.name).slice(0,4).join(', ')||'—')}</td></tr>`).join('')}</table>
+ <div class="row" style="margin-top:6px"><input id="npx" placeholder="Add discharge diagnosis" style="flex:1"><button class="sm" onclick="if($('npx').value.trim()){S.problems.push($('npx').value.trim());save();render()}">＋ Add</button></div>`;
+ const fu=`<div class="row" style="margin-bottom:6px"><b>Follow-up:</b><input value="${esc(d.fuWhere)}" onchange="DCF().fuWhere=this.value;save();render()" style="width:230px"><span>in</span><select onchange="dcfSet('fu',this.value)">${['24–48 h','48–72 h','2–3 days','1 week','1–2 weeks','2 weeks','1 month'].map(x=>`<option ${x===d.fu?'selected':''}>${x}</option>`).join('')}</select><input value="${esc(d.fuNote)}" onchange="DCF().fuNote=this.value;save();render()" style="flex:1;min-width:200px"></div>`;
+ const plan=G.map(([g,cats])=>{const rows=L.map((x,i)=>({x,i})).filter(({x})=>cats.includes(x.cat));if(!rows.length)return '';return `<tr class="ioh"><td colspan="4"><b>${g}</b></td></tr>`+rows.map(({x,i})=>{const s=orderStatus(x.name);return `<tr><td><input type="checkbox" class="dcx" value="${i}" ${x.def&&!s?'checked':''}></td><td><b>${esc(x.name)}</b>${x.si?`<div class="tag" style="background:#fff4c1;color:#5a3d00">SI: ${esc(x.si)}</div>`:''}</td><td>${esc(x.details)}${medPrev(x)}${x.note?`<div class="cx">${esc(x.note)}</div>`:''}</td><td>${s?stTag(s):'<span class="muted">—</span>'}</td></tr>`}).join('')}).join('');
+ const hm=`<table><tr><th>Home medication (prior to admission)</th><th>Dose / frequency</th><th></th></tr>${(S.homeMeds||[]).map(h=>`<tr><td><b>${esc(h.name)}</b></td><td>${esc(h.dose)}</td><td><button class="sm" onclick="homeMedDel('${h.id}')">Remove</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No home medications documented'+(S.pt.birth?' (newborn)':'')+'.</td></tr>'}</table>
+ <div class="row" style="margin-top:6px"><input id="hm_n" placeholder="Medication" style="width:220px"><input id="hm_d" placeholder="Dose / frequency" style="width:200px"><button class="sm" onclick="homeMedAdd()">＋ Add home med</button></div>`;
+ return sec('Discharge orders: '+esc(c.title),`<p class="muted">Cerner-style discharge PowerPlan for this pathway: problem list status, feeding, home medications/prescriptions, follow-up, education, then reconcile and sign.</p>`)+
+  sec('1 · Discharge problem list',probs)+
+  sec('2 · Discharge PowerPlan: feeding, home medications, follow-up, education',fu+`<div class="tw"><table><tr><th></th><th>Order</th><th>Details</th><th>On profile</th></tr>${plan}</table></div>
+   <div class="row" style="margin-top:8px"><button class="pri" onclick="dcTurn()">▶ Enter selected one at a time</button><button onclick="dcQuick()">＋ Add selected</button></div>`)+
+  sec('3 · Home medications (prior to admission)',hm)+
+  sec('4 · Discharge medication reconciliation',vRecon())+
+  sec('5 · Sign',`<div class="row"><span>${pend} discharge order(s) pending${S.orders.some(o=>o.status==='Pending'&&o.med&&!o.verified)?' · <b style="color:#b3261e">verify medications in Sign</b>':''}</span><button class="pri" onclick="go('sign')">Review in Orders for Signature</button><button class="ok" onclick="signAll()" ${S.orders.some(o=>o.status==='Pending')?'':'disabled'}>✔ Sign all pending</button><button onclick="go('discharge')">🏠 Discharge flow &amp; summary ▶</button></div>`)}
 
 function dcfSign(){const t=$('dcf_txt').value;S.signed.unshift({id:uid(),tpl:'Discharge Summary',t:Date.now(),text:t});DCF().signedSum=Date.now();log('Signed discharge summary');save();render();toast('Discharge summary signed (simulation)')}
 function vDischarge(){const c=CUR(),d=DCF(),w=wtInfo(),v=lastVit(),st=stopList(),act=S.orders.filter(o=>o.status==='Ordered');
@@ -1317,7 +1398,7 @@ function vDischarge(){const c=CUR(),d=DCF(),w=wtInfo(),v=lastVit(),st=stopList()
   <table><tr><th></th><th>Active order</th><th>Details</th></tr>${st.map(o=>`<tr><td><input type="checkbox" class="stx" value="${o.id}" ${STOPDEF.test(o.name)?'checked':''}></td><td><b>${esc(o.name)}</b></td><td>${esc(o.med?doseTxt(o.med)+' '+o.med.freq:o.details)}</td></tr>`).join('')}</table>
   ${(c.id==='eos'&&!cultNeg48())?'<div class="warnbox">⚠ 48 h blood culture not yet resulted negative: CPS stop rule is culture negative at 36–48 h AND infant well.</div>':''}
   <button class="stat" style="margin-top:6px" onclick="dcfStop()">⏹ Stop selected (antibiotics, IV fluids, monitoring)</button>`:`<p class="muted">No active antibiotics, IV fluids or monitoring orders. ${S.orders.filter(o=>o.status==='Discontinued'&&o.dcWhy).length?'Stopped: '+esc(S.orders.filter(o=>o.status==='Discontinued'&&o.dcWhy).map(o=>o.name).join(', ')):''}</p>`;
- const s4=`<div class="row"><div class="fld"><label>Follow-up with</label><input value="${esc(d.fuWhere)}" onchange="DCF().fuWhere=this.value;save()" style="width:240px"></div><div class="fld"><label>In</label><select onchange="dcfSet('fu',this.value)">${['24–48 h','48–72 h','1 week','2 weeks','1 month'].map(x=>`<option ${x===d.fu?'selected':''}>${x}</option>`).join('')}</select></div><div class="fld" style="flex:1"><label>Condition</label><input value="${esc(d.fuNote)}" onchange="DCF().fuNote=this.value;save()" style="width:100%"></div></div>
+ const s4=`<div class="row"><div class="fld"><label>Follow-up with</label><input value="${esc(d.fuWhere)}" onchange="DCF().fuWhere=this.value;save()" style="width:240px"></div><div class="fld"><label>In</label><select onchange="dcfSet('fu',this.value)">${['24–48 h','48–72 h','2–3 days','1 week','1–2 weeks','2 weeks','1 month'].map(x=>`<option ${x===d.fu?'selected':''}>${x}</option>`).join('')}</select></div><div class="fld" style="flex:1"><label>Condition</label><input value="${esc(d.fuNote)}" onchange="DCF().fuNote=this.value;save()" style="width:100%"></div></div>
   ${S.pt.birth&&/week|month/.test(d.fu)?'<div class="tipbox">💡 Usual newborn practice is a primary-care check within 24–72 h of discharge (weight, feeding, jaundice). A 2-week office visit fits a well infant with a stay ≥48 h, a low-risk bilirubin, good feeding and weight gain. Arrange an earlier check if any of these are not met.</div>':''}
   <div class="fld"><label>Special instructions for caregivers (prints on summary)</label><textarea style="min-height:110px" onchange="DCF().si=this.value;save()">${esc(d.si||'')}</textarea><button class="sm" onclick="DCF().si=dcfSIdefault();save();render()">↺ Default instructions</button></div><div class="muted">Orders to be placed: ${dcfComps().map(x=>esc(x.name)).join(' · ')}</div>
   <label class="ck"><input type="checkbox" ${d.ver?'checked':''} onchange="DCF().ver=this.checked;save()"> I verified discharge medication doses (simulation)</label>
@@ -1337,7 +1418,7 @@ function render(){
  const T=tabOf(view),pend=S.orders.filter(o=>o.status==='Pending').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).length;
  $('tabs').innerHTML=TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
- const V={pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
+ const V={dcorders:vDCOrders,pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
  $('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
