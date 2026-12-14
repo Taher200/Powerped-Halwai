@@ -984,7 +984,7 @@ function rfPanel(){const nb=!!S.pt.birth,f=S.rfFmt||(nb?'newborn':'pedadm');
 /* ===================== 4-tab shell: Pathway · Orders · Document · Print ===================== */
 const TABS=[
  ['path','1 · Pathway','Choose pathway & problem',[['pathway','Pathway & problems'],['newcase','＋ New case'],['cases','Case library'],['refs','Guideline']]],
- ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['dcorders','🏠 Discharge orders'],['alerts','Alerts & CPS tips']]],
+ ['order','2 · Orders','Place, sign & track',[['nav','Step-by-step ordering'],['sign','Sign'],['orders','Order profile'],['mar','MAR'],['results','Results'],['dcorders','🏠 Discharge orders'],['transfer','🔁 Transfer MRP'],['alerts','Alerts & CPS tips']]],
  ['doc','3 · Document','Chart & write notes',[['pnote','Progress note'],['docs','Notes & reformat'],['correct','✨ Clinical corrector'],['iview','Vitals & I&O'],['discharge','🏠 Discharge flow']]],
  ['print','4 · Print','Print, email, export',[['print','Print & export'],['help','Help']]]];
 const ALIAS={problems:'pathway',provider:'pathway'};
@@ -998,8 +998,8 @@ function vPathway(){const c=CUR();
  (c.id==='nrp'?nrpPanel():'')+vProblems()+
  sec('Workflow checklist',`<div class="grid2">${c.steps.map(s=>`<div class="chk">${stepDone(s)?'✅':'⬜'} ${esc(s[0])}</div>`).join('')}</div>`)}
 let prDoc='report';
-function prDocs(){const d=[['cz','🖨 Discharge Documentation (Cerner-style print)'],['full','📄 Final discharge report (include all)'],['report','Final report (all orders + documentation)'],['pn','Progress note (today)'],['dcf','Discharge summary (flow)'],['summary','Case summary'],['orders','Order profile']];if(S.rfText)d.push(['rf','Reformatted note: '+RF[S.rfFmt||'newborn'].name]);S.signed.forEach(n=>d.push(['n:'+n.id,'Signed: '+n.tpl+' · '+fmt(n.t)]));return d}
-function prText(k){if(k==='cz'){DCF();return 'Cerner-style layout: use 🖨 Print (or Preview) to see the formatted pages.\n\n'+dcfSummary()}if(k==='full'){DCF();return fullReport()}if(k==='report')return navReport();if(k==='dcf'){DCF();return dcfSummary()}if(k==='pn')return pnText();if(k==='summary')return summaryText();if(k==='orders')return 'ORDER PROFILE (SIMULATION)\n'+S.pt.name+' · '+ageStr()+' · '+S.pt.wt+' kg\n\n'+ordersBy(['Ordered','Pending','Completed','Discontinued']);if(k==='rf')return S.rfText||'';if(k.startsWith('n:')){const n=S.signed.find(x=>x.id===k.slice(2));return n?n.text:''}return ''}
+function prDocs(){const d=[['cz','🖨 Discharge Documentation (Cerner-style print)'],['mrp','🔁 Transfer of care (I-PASS)'],['full','📄 Final discharge report (include all)'],['report','Final report (all orders + documentation)'],['pn','Progress note (today)'],['dcf','Discharge summary (flow)'],['summary','Case summary'],['orders','Order profile']];if(S.rfText)d.push(['rf','Reformatted note: '+RF[S.rfFmt||'newborn'].name]);S.signed.forEach(n=>d.push(['n:'+n.id,'Signed: '+n.tpl+' · '+fmt(n.t)]));return d}
+function prText(k){if(k==='mrp'){MRP();return mrpNote()}if(k==='cz'){DCF();return 'Cerner-style layout: use 🖨 Print (or Preview) to see the formatted pages.\n\n'+dcfSummary()}if(k==='full'){DCF();return fullReport()}if(k==='report')return navReport();if(k==='dcf'){DCF();return dcfSummary()}if(k==='pn')return pnText();if(k==='summary')return summaryText();if(k==='orders')return 'ORDER PROFILE (SIMULATION)\n'+S.pt.name+' · '+ageStr()+' · '+S.pt.wt+' kg\n\n'+ordersBy(['Ordered','Pending','Completed','Discontinued']);if(k==='rf')return S.rfText||'';if(k.startsWith('n:')){const n=S.signed.find(x=>x.id===k.slice(2));return n?n.text:''}return ''}
 function printText(t){let p=$('printarea');if(!p){p=document.createElement('div');p.id='printarea';document.body.appendChild(p)}p.innerHTML='<pre>'+esc(t)+'</pre>';document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('printing'),500)},50)}
 function vPrint(){const docs=prDocs();if(!docs.some(d=>d[0]===prDoc))prDoc='report';
  return `<div class="split" style="grid-template-columns:minmax(240px,1fr) 2.4fr"><div>`+sec('Choose document',docs.map(([k,t])=>`<button style="width:100%;text-align:left;margin-bottom:4px" class="${k===prDoc?'pri':''}" onclick="prDoc='${k}';render()">${esc(t)}</button>`).join('')+`<p class="muted">To build a structured note (e.g. Newborn Admission/Discharge), use Document → Notes & reformat first.</p>`)+
@@ -1380,6 +1380,65 @@ function ncExport(){const D=NCD();dl('Pathway_'+(D.title||'custom').replace(/\W+
 function ncImportJSON(t){try{const x=JSON.parse(t);if(!x.rows||!x.title)throw 0;delete x.pcsimPathway;DB.nc=x;save();render();toast('Pathway loaded into the editor: review, then Save')}catch(e){alert('Not a pathway .json exported from this tool')}}
 function ncDelete(id){if(!confirm('Delete this custom pathway and its chart data?'))return;delete DB.custom[id];delete DB.st[id];delete CASES[id];const grp=GROUPS.find(x=>x[0]==='Custom pathways');if(grp)grp[1]=grp[1].filter(x=>x!==id);if(DB.cur===id){DB.cur='eos';S=DB.st.eos||(DB.st.eos=newState('eos'))}save();render()}
 
+
+/* ===================== Transfer of MRP (most responsible physician) ===================== */
+function MRP(){if(!S.mrp){const t0=S.pt.birth?new Date(S.pt.birth).getTime():(S.vitals[0]?S.vitals[0].t:Date.now());S.mrp={hist:[{name:S.pt.attending,service:'Pediatrics',from:t0,reason:'Admitting MRP'}],d:{to:'',service:'Pediatrics',type:'Within-service handover (coverage)',reason:'End of shift / on-call coverage',when:'',sev:'Stable',acc:false,accBy:'',accT:0,syn:false,note:'',contingency:'',ordered:0,done:0}}}return S.mrp}
+function mrpSet(k,v){MRP().d[k]=v;save();render()}
+function mrpItems(){const out=[];S.orders.filter(o=>o.status==='Pending').forEach(o=>out.push('Sign/clarify pending order: '+o.name));
+ alerts().filter(a=>a.lvl!=='tip'&&!/pending order|order\(s\) waiting/.test(a.msg)).forEach(a=>out.push(a.msg));
+ const nx=CUR().results[S.rel];if(nx)out.push('Follow up result: '+nx.test);
+ S.mar.filter(m=>m.status==='Due').sort((x,y)=>x.due-y.due).slice(0,3).forEach(m=>out.push('Next dose: '+m.name+' '+m.dose+' due '+fmtT(m.due)));
+ if(S.pn&&S.pn.tomorrow)S.pn.tomorrow.split('\n').map(x=>x.replace(/^- /,'').trim()).filter(Boolean).forEach(x=>out.push(x));
+ return [...new Set(out)].slice(0,12)}
+function mrpContDefault(){const c=CUR().id;return ({eos:'If T <36.5 or >37.5 °C, apnea, poor perfusion or feeding intolerance → reassess for sepsis, repeat cultures, consider LP; call MRP.\nIf blood culture becomes positive → treatment course per organism, LP, ID consult.',
+ nrp:'If seizures → treat per protocol, EEG, neurology.\nIf temperature drifts out of 33–34 °C during cooling → adjust per cooling protocol.\nIf hypoglycemia → D10W bolus and increase GIR.',
+ asthma:'If PRAM ≥8, SpO₂ <92% on O₂ or drowsy → IV magnesium, continuous salbutamol, PICU consult.\nIf PRAM ≤3 for 2 h after last salbutamol → wean and plan discharge.',
+ bronch:'If SpO₂ <90% on low-flow O₂ or rising work of breathing → HFNC per protocol, blood gas, PICU.\nIf apnea → continuous monitoring, PICU review.',
+ uti:'If still febrile >48 h on therapy, vomiting or unwell → IV antibiotics, urgent renal ultrasound, review susceptibility.\nIf culture resistant to current antibiotic → switch per susceptibility.'}[c])||'If clinical deterioration (vitals outside age range, altered consciousness, poor perfusion) → escalate to MRP; call rapid response/PICU as indicated.'}
+function mrpNote(){const m=MRP(),d=m.d,p=S.pt,v=vitalsTxt(),act=S.orders.filter(o=>o.status==='Ordered');
+ return ['TRANSFER OF CARE (MRP HANDOVER): I-PASS (SIMULATION, synthetic patient)',
+ 'Patient: '+p.name+' · MRN '+p.mrn+' · '+ageStr()+' · '+p.wt+' kg · Allergies: '+p.allergy+' · Code: '+p.code+' · Location: '+p.loc,
+ 'From (current MRP): '+p.attending+' · To (receiving MRP): '+(d.to||'__')+' · Service: '+d.service,
+ 'Type: '+d.type+' · Reason: '+d.reason+' · Effective: '+(d.when||pnTime(Date.now())),'',
+ 'I: ILLNESS SEVERITY\n'+d.sev,'',
+ 'P: PATIENT SUMMARY\n'+CUR().title+'. '+S.caseText.replace(/^Synthetic training case\.\s*/,'').split('. ').slice(0,3).join('. ')+'.\nProblems: '+S.problems.map(x=>x+' ('+pxStatus(x).toLowerCase()+')').join('; ')+'\nLatest vitals: '+v+'\nActive treatment: '+(act.filter(o=>o.med).map(o=>o.name+' '+o.med.dose+' '+o.med.unit+' '+o.med.route+' '+o.med.freq).join('; ')||'none')+'\nKey results: '+(S.results.slice(-4).map(r=>r.test+' '+r.val+(r.unit?' '+r.unit:'')).join('; ')||'pending'),'',
+ 'A: ACTION LIST\n'+(mrpItems().map(x=>'- [ ] '+x).join('\n')||'- [ ] Continue current plan'),'',
+ 'S: SITUATION AWARENESS & CONTINGENCY\n'+(d.contingency||mrpContDefault()),'',
+ 'S: SYNTHESIS BY RECEIVER\n'+(d.syn?'Receiving physician summarized the plan and asked questions; understanding confirmed.':'[pending: receiver to summarize back]'),'',
+ 'Acceptance: '+(d.acc?'Accepted by '+(d.accBy||d.to)+' at '+pnTime(d.accT||Date.now())+' (verbal, documented)':'[not yet accepted]'),
+ 'Family informed of change in MRP: '+(d.fam?'yes':'__'),
+ 'Handover by: '+p.attending+' (simulation)'].join('\n')}
+function mrpOrder(){const d=MRP().d;if(!d.to.trim()){toast('Enter the receiving physician');return}
+ const c={cat:'Admission',name:'Transfer of Care: Change Attending Physician (MRP)',details:'Change MRP from '+S.pt.attending+' to '+d.to+' · Service: '+d.service+' · '+d.type+' · Reason: '+d.reason+' · Effective '+(d.when||'now'),pri:'Routine',def:true,si:'Verbal acceptance '+(d.acc?'obtained from '+(d.accBy||d.to):'to be obtained before effective time')};
+ if(S.orders.some(o=>o.name===c.name&&o.status==='Pending')){toast('Transfer order already pending: sign it');go('sign');return}
+ const o=mkOrder('Transfer of Care',c);o.dx=S.primDx||S.problems[0]||'';S.orders.push(o);d.ordered=Date.now();log('Transfer of care order created: '+S.pt.attending+' → '+d.to);save();render();toast('Transfer order added to Orders for Signature')}
+function mrpSignNote(){const t=$('mrp_txt').value;S.signed.unshift({id:uid(),tpl:'Transfer of Care Note (I-PASS)',t:Date.now(),text:t});MRP().d.note=Date.now();log('Signed transfer of care note');save();render();toast('Transfer of care note signed')}
+function mrpComplete(){const m=MRP(),d=m.d,miss=[];if(!d.to.trim())miss.push('receiving physician');if(!d.acc)miss.push('acceptance by receiving physician');if(!S.orders.some(o=>/^Transfer of Care/.test(o.name)&&o.status==='Ordered'))miss.push('signed transfer order');if(!d.note)miss.push('signed I-PASS note');
+ if(miss.length){alert('Cannot complete the transfer yet. Missing:\n• '+miss.join('\n• '));return}
+ const now=Date.now(),last=m.hist[m.hist.length-1];last.to=now;m.hist.push({name:d.to,service:d.service,from:now,reason:d.reason+' ('+d.type+')',by:S.pt.attending});
+ log('MRP transferred: '+S.pt.attending+' → '+d.to);S.pt.attending=d.to;S.orders.filter(o=>/^Transfer of Care/.test(o.name)&&o.status==='Ordered').forEach(o=>o.status='Completed');
+ m.d=Object.assign(MRP().d,{to:'',acc:false,accBy:'',accT:0,syn:false,note:0,ordered:0,fam:false,contingency:''});save();render();toast('MRP is now '+S.pt.attending+'. Banner, reports and print updated.')}
+function vTransfer(){const m=MRP(),d=m.d,p=S.pt,ord=S.orders.find(o=>/^Transfer of Care/.test(o.name)&&o.status!=='Discontinued'&&o.status!=='Completed');
+ const st=[[!!d.to.trim(),'Receiving MRP selected'],[!!ord,'Transfer of Care order placed'],[ord&&ord.status==='Ordered','Order signed'],[!!d.note,'I-PASS handoff note signed'],[d.acc,'Acceptance documented'],[false,'Transfer completed (attending updated)']];
+ const how=sec('How it is done in PowerChart (typical)',`<ol style="margin:0 0 0 18px;padding:0;line-height:1.55"><li><b>Call the receiving physician</b> and get verbal acceptance (name, time). Agree the effective time.</li><li><b>Orders → ＋ Add</b>, type <i>Transfer of Care</i> / <i>Change Attending</i> (or the ADT <i>Transfer Patient</i> order for a service/unit change): enter new attending, service, level of care and effective date/time. Sign.</li><li><b>Documentation → ＋ Add → Transfer of Care / Handoff note</b> (I-PASS): severity, summary, action list, contingencies, receiver synthesis. Sign.</li><li><b>Patient Care Team / Provider Relationships</b>: the new physician assumes the <i>Attending</i> relationship; the unit clerk/registration updates the encounter attending.</li><li><b>Notify</b> the charge nurse and the family; hand over pending results and tasks.</li></ol><p class="muted">Order names and screens vary by site build. Inter-facility transfers also need the transfer centre, accepting facility and a transfer summary.</p>`);
+ const form=sec('Transfer of MRP: '+esc(p.name),`<div class="row" style="margin-bottom:6px"><span class="tag" style="padding:5px 9px">Current MRP: <b>${esc(p.attending)}</b></span>${st.map(([k,l])=>`<span class="tag ${k?'t-ord':''}" style="padding:4px 8px">${k?'✔':'○'} ${l}</span>`).join('')}</div>
+ <div class="row" style="flex-wrap:wrap;gap:10px"><div class="fld"><label>Receiving physician (new MRP)</label><input value="${esc(d.to)}" placeholder="e.g. Dr. A. Smith" style="width:220px" onchange="mrpSet('to',this.value)"></div>
+ <div class="fld"><label>Service</label><select onchange="mrpSet('service',this.value)">${['Pediatrics','Neonatology / NICU','PICU','Pediatric Surgery','Adolescent Medicine','Family Medicine (newborn)','Other'].map(x=>`<option ${x===d.service?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div class="fld"><label>Transfer type</label><select onchange="mrpSet('type',this.value)">${['Within-service handover (coverage)','Change of MRP (same unit)','Service transfer (e.g. to NICU/PICU)','Transfer to another facility'].map(x=>`<option ${x===d.type?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div class="fld"><label>Reason</label><select onchange="mrpSet('reason',this.value)">${['End of shift / on-call coverage','End of service week / rotation','Clinical: higher level of care','Patient/family request','Specialty expertise required','Repatriation / closer to home'].map(x=>`<option ${x===d.reason?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div class="fld"><label>Effective</label><input value="${esc(d.when)}" placeholder="now / 2026-Dec-14 17:00" style="width:160px" onchange="mrpSet('when',this.value)"></div>
+ <div class="fld"><label>Illness severity</label><select onchange="mrpSet('sev',this.value)">${['Stable','Watcher','Unstable'].map(x=>`<option ${x===d.sev?'selected':''}>${x}</option>`).join('')}</select></div></div>
+ <div class="row"><button class="pri" onclick="mrpOrder()" ${ord?'disabled':''}>${ord?'✔ Transfer order '+ord.status.toLowerCase():'① Place Transfer of Care order'}</button>${ord&&ord.status==='Pending'?`<button class="ok" onclick="signAll()">Sign order</button>`:''}</div>`);
+ const note=sec('② I-PASS handoff note (auto-filled from chart; edit, then sign)',`<div class="fld"><label>Situation awareness &amp; contingency (if → then)</label><textarea style="min-height:60px" onchange="mrpSet('contingency',this.value)">${esc(d.contingency||mrpContDefault())}</textarea></div>
+ <textarea id="mrp_txt" style="min-height:40vh;font:12px Tahoma,Verdana,sans-serif">${esc(mrpNote())}</textarea>
+ <div class="row" style="margin-top:6px"><button class="sm" onclick="$('mrp_txt').value=mrpNote()">↻ Rebuild</button><button class="sm pri" onclick="CR.src='paste';CR.paste=$('mrp_txt').value;go('correct');crRun()">✨ Correct</button><button class="sm" onclick="copyTxt($('mrp_txt').value)">Copy</button><button class="sm" onclick="printText($('mrp_txt').value)">🖨 Print</button><button class="sm" onclick="mail('Transfer of care (I-PASS)',$('mrp_txt').value)">Email</button><button class="ok" onclick="mrpSignNote()">${d.note?'✔ Signed '+fmtT(d.note)+' (re-sign)':'✔ Sign handoff note'}</button></div>`);
+ const acc=sec('③ Acceptance &amp; completion',`<label class="ck"><input type="checkbox" ${d.acc?'checked':''} onchange="MRP().d.acc=this.checked;MRP().d.accT=this.checked?Date.now():0;if(!MRP().d.accBy)MRP().d.accBy=MRP().d.to;save();render()"> Receiving physician <b>${esc(d.to||'__')}</b> verbally accepted care${d.accT?' at '+fmtT(d.accT):''}</label>
+ <label class="ck"><input type="checkbox" ${d.syn?'checked':''} onchange="mrpSet('syn',this.checked)"> Receiver synthesis done (read-back of plan and contingencies)</label>
+ <label class="ck"><input type="checkbox" ${d.fam?'checked':''} onchange="mrpSet('fam',this.checked)"> Family and charge nurse informed</label>
+ <button class="stat" style="margin-top:6px" onclick="mrpComplete()">④ Complete transfer: make ${esc(d.to||'receiver')} the MRP</button>`);
+ const hist=sec('MRP history',`<table><tr><th>MRP</th><th>Service</th><th>From</th><th>To</th><th>Reason</th></tr>${m.hist.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td>${esc(h.service||'')}</td><td>${pnTime(h.from)}</td><td>${h.to?pnTime(h.to):'<span class="tag t-ord">current</span>'}</td><td>${esc(h.reason||'')}${h.by?' · from '+esc(h.by):''}</td></tr>`).join('')}</table>`);
+ return `<div class="split" style="grid-template-columns:2fr minmax(260px,1fr)"><div>${form}${note}${acc}</div><div>${how}${hist}</div></div>`}
+
 /* ===================== render ===================== */
 const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
 function go(v){view=v;render();window.scrollTo(0,0)}
@@ -1389,7 +1448,7 @@ function banner(){const p=S.pt;return `<div class="nm">${esc(p.name)} <span clas
  <div><span>MRN:</span> ${esc(p.mrn)} · <span>FIN:</span> ${esc(p.fin)}</div>
  <div><span>Dosing Wt (kg):</span> <input type="number" step="0.001" min="0.3" max="150" value="${p.wt}" style="width:80px" onchange="setPt('wt',this.value)"></div>
  <div><span>Allergies:</span> <select class="${p.allergy==='Not reviewed'?'alg':''}" onchange="setPt('allergy',this.value)">${['Not reviewed','No Known Allergies','Allergy present: review'].map(x=>`<option ${x===p.allergy?'selected':''}>${x}</option>`).join('')}</select></div>
- <div><span>Code:</span> ${esc(p.code)} · <span>Isolation:</span> ${esc(p.iso)}</div><div><span>Attending:</span> ${esc(p.attending)}</div>`}
+ <div><span>Code:</span> ${esc(p.code)} · <span>Isolation:</span> ${esc(p.iso)}</div><div><span>MRP / Attending:</span> <b>${esc(p.attending)}</b>${S.mrp&&S.mrp.d&&S.mrp.d.to&&(S.mrp.d.ordered||S.mrp.d.note)?` <span class="tag t-pend" style="cursor:pointer" onclick="go('transfer')">→ transfer to ${esc(S.mrp.d.to)} pending</span>`:''}</div>`}
 function stTag(s){return `<span class="tag ${{Pending:'t-pend',Ordered:'t-ord',Discontinued:'t-dc',Completed:'t-done'}[s]||''}">${esc(s)}</span>`}
 function medStr(o){return o.med?`<div class="medcalc">${esc(doseTxt(o.med))} ${esc(o.med.freq)} <span class="muted">(${esc(o.med.basis)})</span></div>`:''}
 function sec(t,b,tools){return `<section class="sec"><h2><span>${t}</span><span class="row noprint">${tools||''}</span></h2><div class="bd">${b}</div></section>`}
@@ -1482,6 +1541,7 @@ function dcfSummary(){const c=CUR(),d=DCF(),w=wtInfo(),p=S.pt,stopped=S.orders.f
  const L=[];L.push('DISCHARGE SUMMARY (SIMULATION, synthetic patient)');
  L.push('Patient: '+p.name+' · MRN '+p.mrn+' · '+p.sex+(p.birth?' · DOB '+rfDate(p.birth)+' '+fmtT(p.birth):'')+' · Age at discharge '+ageStr()+(p.birth?' · GA '+p.ga:'')+'\nAdmission: '+c.title+' · Discharge date: '+pnTime(Date.now())+' · Attending: '+p.attending);
  L.push('DISCHARGE DIAGNOSES\n'+dxTxt());
+ if(S.mrp&&S.mrp.hist.length>1)L.push('MOST RESPONSIBLE PHYSICIAN (MRP) HISTORY\n'+S.mrp.hist.map(h=>'- '+h.name+' ('+(h.service||'')+'): '+pnTime(h.from)+(h.to?' to '+pnTime(h.to):' to present')+(h.reason?' · '+h.reason:'')).join('\n'));
  if((S.homeMeds||[]).length)L.push('HOME MEDICATIONS (PRIOR TO ADMISSION)\n'+S.homeMeds.map(h=>'- '+h.name+(h.dose?', '+h.dose:'')).join('\n'));
  L.push('DISCHARGE FEEDING / DIET\n'+(S.orders.filter(o=>o.plan==='Discharge'&&o.cat==='Diet'&&o.status!=='Discontinued').map(o=>'- '+o.name+': '+o.details).join('\n')||'- __'));
  L.push('FOLLOW-UP APPOINTMENTS & REFERRALS\n'+(S.orders.filter(o=>o.plan==='Discharge'&&/Consults|Imaging|Laboratory|Procedures/.test(o.cat)&&o.status!=='Discontinued').map(o=>'- '+o.name+': '+o.details).join('\n')||'- '+d.fuWhere+' in '+d.fu));
@@ -1580,6 +1640,7 @@ function fullReport(){const c=CUR(),p=S.pt,d=DCF(),w=wtInfo(),v=lastVit(),nb=!!p
   nb?'**Gestational age:** '+p.ga:'**History:** '+p.ga,'**Admitting service:** Pediatrics','**Disposition:** '+(d.final||S.orders.some(o=>o.name==='Discharge Home'&&o.status==='Ordered')?'Home with '+(nb?'mother/parents':'caregivers'):'Home with '+(nb?'mother':'caregivers')+', subject to completion of discharge readiness assessment')].filter(Boolean).join('  \n'));
  L.push('## 1. Admission Diagnoses\n\n'+c.problems.map(x=>'- '+x).join('\n'));
  L.push('## 2. Discharge Diagnoses\n\n'+S.problems.map((x,i)=>(i+1)+'. '+x+(x.toLowerCase().includes(pxStatus(x).toLowerCase())?'':' – '+pxStatus(x).toLowerCase())+(S.primDx===x?' (principal)':'')).join('\n'));
+ if(S.mrp&&S.mrp.hist.length>1)L.push('**MRP history:** '+S.mrp.hist.map(h=>h.name+' ('+pnTime(h.from)+(h.to?' – '+pnTime(h.to):' – present')+')').join(' → '));
  L.push('## 3. History and Hospital Course\n\n'+S.caseText.replace(/^Synthetic training case\.\s*/,'')+'\n\n'+(blockOf(sum,'HOSPITAL COURSE\n')||c.course));
  const labs=S.results.filter(r=>!/Maternal|Assessment|Code record|Imaging/.test(r.cat));
  const pendLab=S.orders.filter(o=>o.cat==='Laboratory'&&o.status!=='Discontinued').filter(o=>!S.results.some(r=>r.test.toLowerCase().includes(o.name.split(/[ (—-]/)[0].toLowerCase())));
@@ -1647,6 +1708,7 @@ function cernerHTML(){DCF();const c=CUR(),p=S.pt,d=S.dcf,w=wtInfo(),nb=!!p.birth
  const imm=S.mar.filter(m=>m.status==='Given'&&/Hepatitis B|HBIG|nirsevimab|Vitamin K|Phytonadione|vaccine/i.test(m.name)).map(m=>e(m.name.toLowerCase()+': '+m.dose.replace(/ (IM|PO|IV)$/,''))+' ('+czNum(m.gt)+')');
  const fu=dOrd.filter(o=>/Follow-up|Consult|Referral|Clinic|Neurology|Ultrasound|Audiology/.test(o.name));
  const blocks=['HOSPITAL COURSE','WEIGHT & FEEDING','WEIGHT & INTAKE','DISCONTINUED THERAPY','PROPHYLAXIS / IMMUNIZATIONS','DISCHARGE EXAM','FOLLOW-UP','SPECIAL INSTRUCTIONS FOR CAREGIVERS','RETURN PRECAUTIONS (reviewed with caregivers)'].map(h=>{const b=sum.split('\n\n').find(x=>x.startsWith(h+'\n')||x===h);return b?'<p class="czh2">'+e(h)+'</p><p>'+e(b.slice(h.length).trim()).replace(/\n/g,'<br>')+'</p>':''}).join('');
+ const mrpH=S.mrp&&S.mrp.hist.length>1?'<p class="czh2">MRP HISTORY</p><p>'+S.mrp.hist.map(h=>e(h.name+' ('+(h.service||'')+') '+czDT(h.from)+(h.to?' – '+czDT(h.to):' – present'))).join('<br>')+'</p>':'';
  const sec=(t,body)=>body?'<div class="czs"><div class="czt">'+t+'</div>'+body+'</div>':'';
  const hdr=`<div class="czhd"><div class="czfac"><b>Training Hospital: Simulation</b><br>PowerChart-style training simulator<br><span class="czwm">SIMULATION: NOT A MEDICAL RECORD</span></div>
   <table class="czid"><tr><td class="k">Name:</td><td colspan="3" class="nm">${e(p.name)}</td></tr><tr><td class="k">Name Used:</td><td colspan="3"></td></tr>
@@ -1666,7 +1728,7 @@ function cernerHTML(){DCF();const c=CUR(),p=S.pt,d=S.dcf,w=wtInfo(),nb=!!p.birth
   '<div class="czs"><div class="czu">'+(nb?'Infant':'Discharge')+' Medications</div>'+(rx.length?rx.map(x=>'<div class="czin">'+x+'</div>').join(''):'<div class="czin">None</div>')+'</div>'+
   (nb?sec('Infant Immunizations','<div class="czsm">'+(imm.length?imm.join('<br>'):'None documented')+'</div>'):'')+
   sec('Follow-Up',(fu.length?fu:[{name:'Follow-up Appointment',details:d.fuWhere+' in '+d.fu}]).map(o=>{const m=/in ([^.]*?)(?: if|\.|$)/.exec(o.details);return '<table class="czfu"><tr><td><b>Follow Up with '+e(/Follow-up Appointment/.test(o.name)?(d.fuWhere||p.attending):o.name)+'</b><br><b>When '+e(m?m[1]:'as arranged')+'</b></td><td class="czwh"><b>Where:</b></td><td>'+e(/Follow-up Appointment/.test(o.name)?d.fuWhere:'As arranged')+'</td></tr></table>'}).join(''));
- const body=`${meta}<table class="cz2"><tr><td>${left}</td><td>${right}</td></tr></table><div class="cznar">${blocks}</div>
+ const body=`${meta}<table class="cz2"><tr><td>${left}</td><td>${right}</td></tr></table><div class="cznar">${blocks}${mrpH}</div>
   <div class="czsign">${fin?'Electronically Signed on '+czDT(fin).replace(/\/(\w{3})\//,(m0,mm)=>'/'+String(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(mm)+1).padStart(2,'0')+'/'):'NOT YET SIGNED: finalize in Discharge flow'}<div class="czline"></div>Training user (simulation)</div>`;
  return `<table class="czpage"><thead><tr><td>${hdr}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table>`+
   `<div class="czfoot"><span>Report Request ID: ${rid}</span><span>Print/Distributed Date/Time: ${czDT(now)}</span></div>`}
@@ -1731,7 +1793,7 @@ function render(){
  const T=tabOf(view),pend=S.orders.filter(o=>o.status==='Pending').length,due=S.mar.filter(m=>m.status==='Due'&&m.due<Date.now()-30*60e3).length;
  $('tabs').innerHTML=`<button class="ncb ${view==='newcase'?'on':''}" onclick="go('newcase')" title="Create a new pathway/case"><b>＋</b><span>New case</span></button>`+TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
- const V={newcase:vNewCase,dcorders:vDCOrders,pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
+ const V={transfer:vTransfer,newcase:vNewCase,dcorders:vDCOrders,pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
  $('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
