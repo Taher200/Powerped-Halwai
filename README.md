@@ -14,3 +14,9 @@ use Export/Import to move cases between computers.
 
 ## Install as an Edge/Chrome extension
 Open **install.html** on the site (`https://taher200.github.io/Powerped-Halwai/install.html`) or download `Peds_Order_Navigator_Extension.zip` from this repo, extract it, then `edge://extensions` → Developer mode → **Load unpacked**.
+
+## OPOR Assistant (reference helper)
+
+https://taher200.github.io/Powerped-Halwai/assistant.html
+
+A reference copy to use beside OPOR: an order guide in sequence with OPOR search terms, doses for the entered weight, live CPS alerts and a note composer with a PHI check. It does not connect to OPOR, and nothing is saved. Do not enter patient identifiers. Get NS Health approval before using it with real patients.

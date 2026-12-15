@@ -675,7 +675,7 @@ function newState(id){const c=CASES[id],p=c.pt;
 function save(){try{DB.st[DB.cur]=S;localStorage.setItem(LS,JSON.stringify(DB))}catch(e){}}
 function loadDB(){try{const x=JSON.parse(localStorage.getItem(LS));if(x&&x.st)return x}catch(e){}return null}
 function log(t){S.log.unshift({t:Date.now(),x:t})}
-function switchCase(id){if(!CASES[id])return;save();DB.cur=id;S=DB.st[id]||(DB.st[id]=newState(id));if(!['nav','pathway','print','docs','refs','newcase','consult'].includes(view))view='pathway';docTpl='hp';resCat='All';save();render();toast('Case: '+CASES[id].title)}
+function switchCase(id){if(!CASES[id])return;save();DB.cur=id;S=DB.st[id]||(DB.st[id]=newState(id));if(!['nav','pathway','print','docs','refs','newcase','consult','assist','acompose'].includes(view))view='pathway';docTpl='hp';resCat='All';save();render();toast('Case: '+CASES[id].title)}
 
 /* ===================== order logic ===================== */
 function hs(w){return w<=10?4*w:w<=20?40+2*(w-10):60+(w-20)}
@@ -1955,7 +1955,7 @@ function render(){dcTick();
  $('tabs').innerHTML=`<button class="ncb ${view==='newcase'?'on':''}" onclick="go('newcase')" title="Create a new pathway/case"><b>＋</b><span>New case</span></button>`+TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
  const V={consult:vConsult,transfer:vTransfer,newcase:vNewCase,dcorders:vDCOrders,pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
- $('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
+ Object.assign(V,window.XV||{});$('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
 /* ===================== run modes: offline file · web link · browser extension ===================== */
