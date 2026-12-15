@@ -1613,6 +1613,96 @@ function vConsult(){const C=CS(),w=C.wls.find(x=>x.id===C.cur)||C.wls[0],rows=wl
  const note=DB.nc_note?sec('📝 Consultation note: '+esc(S.pt.name),`<textarea id="cs_note" style="min-height:45vh;font:12px Tahoma,Verdana,sans-serif">${esc(DB.nc_note)}</textarea><div class="row" style="margin-top:6px"><button class="sm pri" onclick="CR.src='paste';CR.paste=$('cs_note').value;go('correct');crRun()">✨ Correct</button><button class="sm" onclick="printText($('cs_note').value)">🖨 Print</button><button class="ok" onclick="csSignNote()">✔ Sign consultation note</button><button class="sm" onclick="DB.nc_note='';save();render()">Discard</button></div>`):'';
  return top+`<div class="split" style="grid-template-columns:2fr minmax(280px,1fr)"><div>${note}${wl}${ct}</div><div>${how}</div></div>`}
 
+/* ===================== order finder: plain words → order name + what to type in the OPOR search ===================== */
+const OCAT=[
+['Laboratory','Blood Group and Screen (ABO/Rh + antibody screen)','Group and Screen','blood group|blood type|type and screen|group and screen|abo|rh|t&s|antibody screen|grouping','Newborn of an O or Rh-negative mother: order Blood Group + DAT on cord or infant blood.'],
+['Laboratory','Direct Antiglobulin Test (DAT / Coombs)','DAT','dat|coombs|direct antiglobulin|direct coombs|antibody hemolysis','With blood group in newborns at risk of isoimmune hemolysis.'],
+['Laboratory','Type and Crossmatch','Crossmatch','crossmatch|cross match|transfusion|prbc|blood transfusion|x-match',''],
+['Laboratory','CBC with Differential','CBC','cbc|fbc|blood count|complete blood count|hemoglobin|haemoglobin|wbc|platelets|differential|hb',''],
+['Laboratory','C-Reactive Protein','CRP','crp|c reactive|inflammatory marker',''],
+['Laboratory','Blood Culture','Blood Culture','blood culture|bc|bacteremia|sepsis culture','Collect ≥1 mL before antibiotics.'],
+['Laboratory','Urinalysis (routine + microscopy)','Urinalysis','urinalysis|ua|urine dip|urine test|urine r&m|r&m',''],
+['Laboratory','Urine Culture','Urine Culture','urine culture|uc|uti culture|catheter urine|cath urine','Catheter or clean-catch; not bag specimen for culture.'],
+['Laboratory','CSF Cell Count, Glucose, Protein, Gram Stain & Culture','CSF','csf|lumbar puncture|lp|spinal tap|meningitis','Often separate orders: CSF cell count, CSF glucose, CSF protein, CSF culture.'],
+['Laboratory','Electrolytes (Na, K, Cl, CO₂)','Electrolytes','lytes|electrolytes|sodium|potassium|na|k|chloride|bicarb|bmp|chem',''],
+['Laboratory','Creatinine / Urea','Creatinine','creatinine|urea|bun|renal function|kidney function',''],
+['Laboratory','Glucose Point of Care (bedside)','Glucose POC','glucose|sugar|bg|blood sugar|poc glucose|chemstrip|glucometer|accucheck','Newborn hypoglycemia: per protocol before feeds.'],
+['Laboratory','Bilirubin Total and Direct (serum)','Bilirubin','bilirubin|tsb|sbr|jaundice level|conjugated|direct bili|bili',''],
+['Patient Care','Transcutaneous Bilirubin (TcB)','Transcutaneous','tcb|transcutaneous|bilimeter|jaundice screen',''],
+['Laboratory','Blood Gas (capillary / venous)','Blood Gas','gas|vbg|cbg|abg|blood gas|ph|pco2|lactate gas',''],
+['Laboratory','Lactate','Lactate','lactate|lactic',''],
+['Laboratory','Liver Panel (ALT, AST, ALP, GGT, albumin)','Liver','lft|lfts|liver|alt|ast|alp|ggt|albumin|hepatic',''],
+['Laboratory','Lipase','Lipase','lipase|pancreatitis',''],
+['Laboratory','Magnesium / Calcium / Phosphate','Magnesium','mg|magnesium|calcium|ca|phosphate|po4|phos',''],
+['Laboratory','Ferritin / Iron Studies','Ferritin','ferritin|iron|iron studies|tibc',''],
+['Laboratory','Reticulocyte Count','Reticulocyte','retic|reticulocyte',''],
+['Laboratory','Blood Film (peripheral smear)','Blood Film','smear|blood film|peripheral smear|morphology',''],
+['Laboratory','INR / PTT (coagulation)','INR','inr|ptt|pt|coag|coagulation|clotting',''],
+['Laboratory','Respiratory Pathogen Panel (NP swab)','Respiratory Virus','viral swab|np swab|rsv|flu|influenza|covid|sars|respiratory panel|virus|nasopharyngeal',''],
+['Laboratory','Group A Strep Rapid Antigen / Throat Culture','Strep','strep|throat swab|throat culture|gas|rapid strep|pharyngitis',''],
+['Laboratory','Stool Culture / C. difficile / Ova & Parasites','Stool','stool|c diff|c. difficile|o&p|ova|parasites|diarrhea culture',''],
+['Laboratory','Newborn Screen (metabolic, heel prick)','Newborn Screen','newborn screen|metabolic screen|pku|heel prick|guthrie|nbs','After 24 h of age, before discharge.'],
+['Laboratory','TSH / Free T4','TSH','tsh|thyroid|t4|free t4',''],
+['Laboratory','Hemoglobin A1c','A1c','a1c|hba1c|glycated',''],
+['Laboratory','Beta-hydroxybutyrate (ketones)','Beta-hydroxybutyrate','ketones|bhb|beta hydroxybutyrate|dka',''],
+['Laboratory','Ammonia','Ammonia','ammonia|nh3|hyperammonemia','On ice, to lab immediately.'],
+['Laboratory','Urine Drug Screen','Drug Screen','drug screen|tox screen|toxicology|uds',''],
+['Laboratory','Hepatitis B Surface Antigen','HBsAg','hbsag|hep b|hepatitis b antigen|maternal hep b',''],
+['Laboratory','Gentamicin Level','Gentamicin Level','gent level|gentamicin level|trough|aminoglycoside level',''],
+['Laboratory','Vancomycin Level','Vancomycin Level','vanc level|vancomycin level|vanco trough',''],
+['Imaging','XR Chest','XR Chest','chest x-ray|cxr|chest xray|chest film|x ray chest',''],
+['Imaging','XR Abdomen','XR Abdomen','axr|abdominal x-ray|abdo xray|kub|abdomen film',''],
+['Imaging','US Renal and Bladder','US Renal','renal ultrasound|kidney ultrasound|rbus|renal bladder|us kidney','After first febrile UTI per CPS.'],
+['Imaging','US Head (cranial)','US Head','head ultrasound|cranial ultrasound|cus|hus',''],
+['Imaging','US Abdomen (appendix / pylorus)','US Abdomen','abdominal ultrasound|appendix|pyloric|pylorus|intussusception',''],
+['Imaging','VCUG (voiding cystourethrogram)','VCUG','vcug|reflux study|vur',''],
+['Imaging','CT Head','CT Head','ct head|head ct|ct brain',''],
+['Imaging','MRI Brain','MRI Brain','mri|mri brain|head mri',''],
+['Procedures','Echocardiogram','Echo','echo|echocardiogram|cardiac ultrasound|heart ultrasound',''],
+['Procedures','ECG 12-lead','ECG','ecg|ekg|electrocardiogram|12 lead',''],
+['Procedures','EEG','EEG','eeg|electroencephalogram','Not routine after a simple febrile seizure.'],
+['Admission','Admit to Inpatient (PAO)','Admit','admit|admission|pao|inpatient|admit to',''],
+['Monitoring','Vital Signs','Vital Signs','vitals|vital signs|obs|observations|temperature|hr|rr','Set frequency (e.g. q4h).'],
+['Monitoring','Cardiorespiratory Monitoring + Pulse Oximetry','Cardiorespiratory','monitor|cardiorespiratory|crm|sats|saturation|oximetry|spo2|pulse ox',''],
+['Monitoring','Daily Weight','Weight','weight|weigh|daily weight',''],
+['Monitoring','Intake and Output','Intake and Output','i&o|ins and outs|intake output|fluid balance|diapers',''],
+['Patient Care','Isolation / Precautions','Isolation','isolation|precautions|droplet|contact|airborne',''],
+['Patient Care','Code Status (resuscitation)','Code Status','code status|dnr|resuscitation status|full code',''],
+['Patient Care','Notify Physician (call parameters)','Notify','notify|call md|call parameters|call physician',''],
+['Diet','Diet / NPO','Diet','diet|npo|nil by mouth|nothing by mouth|regular diet',''],
+['Diet','Infant Feeding: breast milk / formula','Infant Feeding','breastfeeding|breast milk|ebm|formula|similac|feeds|feeding|bottle',''],
+['Diet','IV Fluids (maintenance)','Sodium Chloride','iv fluids|ivf|maintenance fluids|d5ns|d10w|normal saline|ns|fluids|dextrose','Search the solution name, e.g. "D5 0.9% NaCl" or "dextrose 10%".'],
+['Patient Care','Saline Lock / Peripheral IV','Saline Lock','saline lock|iv access|piv|cannula|hep lock',''],
+['Respiratory','Oxygen Therapy','Oxygen','oxygen|o2|nasal prongs|low flow',''],
+['Respiratory','High Flow Nasal Cannula','High Flow','hfnc|high flow|optiflow|airvo',''],
+['Patient Care','Phototherapy','Phototherapy','phototherapy|bili lights|photo|bilirubin lights',''],
+['Patient Care','Newborn Hearing Screen','Hearing Screen','hearing screen|aabr|oae|hearing test',''],
+['Patient Care','CCHD Screen (pulse oximetry)','CCHD','cchd|critical congenital heart|pulse ox screen',''],
+['Patient Care','NG Tube Insertion / Care','Nasogastric','ng|ng tube|nasogastric|gavage|og tube',''],
+['Medications','Phytonadione (vitamin K)','phytonadione','vitamin k|vit k|phytonadione|konakion',''],
+['Medications','Hepatitis B Vaccine','hepatitis B vaccine','hep b vaccine|hbv vaccine|engerix|recombivax',''],
+['Medications','Erythromycin Ophthalmic Ointment','erythromycin ophthalmic','eye ointment|erythromycin eye|ophthalmia prophylaxis',''],
+['Medications','Acetaminophen','acetaminophen','tylenol|paracetamol|acetaminophen|tempra|fever med',''],
+['Medications','Ibuprofen','ibuprofen','advil|motrin|ibuprofen|nsaid',''],
+['Medications','Salbutamol MDI with spacer','salbutamol','ventolin|salbutamol|albuterol|puffer|inhaler|mdi',''],
+['Medications','Dexamethasone','dexamethasone','dex|decadron|dexamethasone|steroid croup',''],
+['Medications','Ondansetron','ondansetron','zofran|ondansetron|antiemetic|vomiting med',''],
+['Medications','Sucrose 24% oral (procedural pain)','sucrose','sucrose|sweet ease|sweeties|procedural pain',''],
+['Medications','Dextrose 40% oral gel','dextrose gel','glucose gel|dextrose gel|insta glucose',''],
+['Consults','Consult to Social Work','Consult to Social Work','social work|sw|social worker',''],
+['Consults','Consult to Lactation','Consult to Lactation','lactation|breastfeeding help|lc',''],
+['Consults','Consult to Dietitian','Consult to Dietitian','dietitian|nutrition|dietician',''],
+['Admission','Discharge Patient','Discharge','discharge|dc home|go home|discharge order',''],
+['Admission','Transfer of Care / Change Attending','Transfer of Care','mrp|change attending|handover|transfer of care','']];
+function ofind(q){q=String(q||'').toLowerCase().trim();if(q.length<2)return [];const words=q.split(/\s+/);const out=[];
+ OCAT.forEach(([cat,name,term,aka,tip])=>{const hay=(name+'|'+term+'|'+aka).toLowerCase(),akas=aka.toLowerCase().split('|');let s=0;
+  if(akas.includes(q))s+=100;if(akas.some(a=>a.startsWith(q)))s+=40;if(hay.includes(q))s+=25;words.forEach(w=>{if(w.length>1&&hay.includes(w))s+=8});if(s)out.push({s,cat,name,term,tip,src:'OPOR'})});
+ try{const seen=new Set(out.map(o=>o.name.toLowerCase()));CUR().plans.forEach(p=>p.comps.forEach(c=>{const h=(c.name+' '+(c.details||'')).toLowerCase();if(h.includes(q)&&!seen.has(c.name.toLowerCase())){seen.add(c.name.toLowerCase());out.push({s:c.name.toLowerCase().includes(q)?60:20,cat:c.cat,name:c.name,term:c.name.replace(/\s*\(.*?\)/g,'').split(/[:\/,]/)[0].trim(),tip:'In this pathway: '+p.name,src:'path'})}}))}catch(e){}
+ out.sort((a,b)=>b.s-a.s);const top=out.length?out[0].s:0;return out.filter(x=>x.s>=top/3).slice(0,10)}
+function ofRender(){const q=$('of_q')?$('of_q').value:'',r=ofind(q),box=$('of_res');if(!box)return;window._ofq=q;
+ box.innerHTML=!q.trim()?'':r.length?`<table style="margin-top:4px"><tr><th>Order</th><th>Type in the OPOR search (＋ Add)</th><th>Category</th><th>Tip</th><th></th></tr>${r.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td><code style="background:#eef3fa;padding:2px 6px;border-radius:3px;font-size:13px">${esc(x.term)}</code></td><td class="muted">${esc(x.cat)}</td><td class="muted">${esc(x.tip||'')}</td><td style="white-space:nowrap"><button class="sm" onclick='copyTxt(${JSON.stringify(x.term).replace(/'/g,"&#39;")})'>Copy term</button></td></tr>`).join('')}</table><p class="muted" style="margin:3px 0 0">Typical order names; your site's build may word them differently. If nothing matches, try a shorter word (e.g. "group", "culture", "XR").</p>`:`<p class="muted">No match. Try another word or abbreviation (e.g. "type", "lytes", "cxr", "sats").</p>`}
+function orderFinder(){return sec('🔎 Order finder: what to type in OPOR',`<input id="of_q" placeholder="Search in plain words, e.g. blood group, lytes, chest x-ray, sats, vitamin K, consult social work" style="width:100%;font-size:14px;padding:6px" value="${esc(window._ofq||'')}" oninput="ofRender()" onkeydown="if(event.key==='Escape'){this.value='';ofRender()}"><div id="of_res"></div>`)}
+
 /* ===================== render ===================== */
 const NAV=[['cases','Case Library'],['nav','★ Navigator (step-by-step)'],['problems','Problems → Orders'],['provider','Provider View'],['orders','Orders'],['sign','Orders for Signature'],['mar','MAR'],['results','Results Review'],['iview','Interactive View & I&O'],['docs','Documentation'],['discharge','Discharge'],['refs','Guidelines / References'],['help','Help / Offline use']];
 function go(v){view=v;render();window.scrollTo(0,0)}
@@ -1968,7 +2058,7 @@ function render(){dcTick();
  $('tabs').innerHTML=`<button class="ncb ${view==='newcase'?'on':''}" onclick="go('newcase')" title="Create a new pathway/case"><b>＋</b><span>New case</span></button>`+TABS.map(t=>`<button class="${t===T?'on':''}" onclick="go('${t[3][0][0]}')"><b>${t[1]}</b><span>${t[2]}</span>${t[0]==='order'&&pend?`<i class="cnt">${pend}</i>`:''}</button>`).join('');
  $('nav').innerHTML=T[3].map(([k,v])=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${v}${k==='sign'&&pend?` <i class="cnt">${pend}</i>`:''}${k==='mar'&&due?` <i class="cnt">${due}</i>`:''}</button>`).join('')+(T[0]==='order'?`<span style="margin-left:auto"></span><button onclick="openAddOrder()">＋ Add order</button>`:'');
  const V={consult:vConsult,transfer:vTransfer,newcase:vNewCase,dcorders:vDCOrders,pnote:vPNote,alerts:vAlerts,correct:vCorrect,pathway:vPathway,nav:vNav,cases:vCases,orders:vOrders,sign:vSign,mar:vMar,results:vResults,iview:vIview,docs:vDocs,discharge:vDischarge,refs:vRefs,help:vHelp,print:vPrint};
- Object.assign(V,window.XV||{});$('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(V[view]||vPathway)();$('ttl').textContent=CUR().title;save()}
+ Object.assign(V,window.XV||{});$('abar').innerHTML=view==='alerts'?'':alertBar();$('main').innerHTML=(['nav','sign','orders'].includes(view)?orderFinder():'')+(V[view]||vPathway)();if($('of_q')&&window._ofq)ofRender();$('ttl').textContent=CUR().title;save()}
 function tick(){$('clock').textContent=new Date().toLocaleString()}
 
 /* ===================== run modes: offline file · web link · browser extension ===================== */
