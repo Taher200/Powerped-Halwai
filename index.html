@@ -1735,14 +1735,24 @@ const SPK=[[/\bnew paragraph\b\s*/gi,'\n\n'],[/\b(new line|next line)\b\s*/gi,'\
  [/\bgentamycin\b/gi,'gentamicin'],[/\bsal ?butamol\b/gi,'salbutamol'],[/\bampicilline?\b/gi,'ampicillin'],[/\bcefotaxim\b/gi,'cefotaxime'],[/\bdexa ?methasone\b/gi,'dexamethasone'],[/\bacetaminophene?\b/gi,'acetaminophen'],[/\bi ?pass\b/gi,'I-PASS'],[/\bc ?r ?p\b/gi,'CRP'],[/\bc ?b ?c\b/gi,'CBC'],[/\bp ?r ?a ?m\b/gi,'PRAM'],[/\b(l ?p|lumbar puncture)\b/gi,'LP']];
 function spokenFix(t){SPK.forEach(([re,r])=>{t=t.replace(re,r)});return t.replace(/ +([.,:)])/g,'$1').replace(/\( +/g,'(').replace(/([.:]) *\n/g,'$1\n')}
 function dicInsert(txt){const ta=$('a_tx');if(!ta)return;const s=ta.selectionStart??ta.value.length,e=ta.selectionEnd??s,before=ta.value.slice(0,s),sp=before&&!/[\s(]$/.test(before)&&!/^[\n.,:)]/.test(txt)?' ':'';ta.value=before+sp+txt+ta.value.slice(e);const p=s+sp.length+txt.length;ta.selectionStart=ta.selectionEnd=p;window._ac=ta.value}
-function dicToggle(){if(DIC.on){DIC.on=false;try{DIC.rec.stop()}catch(e){}return}
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('Voice dictation needs Microsoft Edge or Google Chrome (Web Speech API). In other browsers, use Windows dictation: press Windows + H in the text box.');return}
- const r=new SR();r.lang=DIC.lang;r.continuous=true;r.interimResults=true;let local=false;try{if('processLocally' in r){r.processLocally=true;local=true}}catch(e){}
- r.onresult=ev=>{let it='';for(let i=ev.resultIndex;i<ev.results.length;i++){const x=ev.results[i];if(x.isFinal)dicInsert(spokenFix(x[0].transcript.trim()));else it+=x[0].transcript}DIC.interim=it;const b=$('dic_live');if(b)b.textContent=it?'… '+it:'Listening…'};
- r.onerror=ev=>{const m={'not-allowed':'Microphone blocked: allow it in the address-bar padlock (site permissions), then try again. The Claude preview may block the mic: use the GitHub link or the offline file.','no-speech':'No speech heard.','network':'Speech service unreachable (offline?). Use Windows + H (Windows dictation) instead.','language-not-supported':'This language is not available for on-device recognition.'}[ev.error]||('Dictation error: '+ev.error);toast(m);if(ev.error!=='no-speech')DIC.on=false};
- r.onend=()=>{if(DIC.on){try{r.start();return}catch(e){}}DIC.on=false;DIC.interim='';window._ac=$('a_tx')?$('a_tx').value:window._ac;render();if(DIC.auto&&window._ac.trim()){acPrev();toast('Dictation stopped · ✨ corrected preview ready'+(phiScan(window._ac)?' · ⚠ possible identifiers: scrub before copying':''))}};
- DIC.rec=r;DIC.on=true;try{r.start()}catch(e){DIC.on=false;toast('Could not start the microphone: '+e.message);return}
- const b=$('dic_btn');if(b){b.textContent='⏹ Stop dictation';b.classList.add('stat')}const l=$('dic_live');if(l)l.textContent='Listening'+(local?' (on-device if supported)':'')+'…';toast('Speak now. Say "new line", "new paragraph", "period", "comma". Click Stop when done.')}
+function dicToggle(){if(DIC.on){DIC.on=false;DIC.stopReq=true;try{DIC.rec.stop()}catch(e){}return}DIC.stopReq=false;DIC.tries=0;DIC.useLang=DIC.lang;DIC.local=false;dicStart()}
+function dicStart(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('Voice dictation needs Microsoft Edge or Google Chrome. In other browsers, click in the Draft box and press Windows + H (Windows dictation).');return}
+ const r=new SR();r.lang=DIC.useLang;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+ if(DIC.local){try{if('processLocally' in r)r.processLocally=true}catch(e){}}
+ let failed=null;
+ r.onstart=()=>{dicUI(true,'Listening ('+DIC.useLang+(DIC.local?', on-device':'')+')… speak now')};
+ r.onresult=ev=>{let it='';for(let i=ev.resultIndex;i<ev.results.length;i++){const x=ev.results[i];if(x.isFinal)dicInsert(spokenFix(x[0].transcript.trim()));else it+=x[0].transcript}const b=$('dic_live');if(b)b.textContent=it?'… '+it:'Listening…'};
+ r.onerror=ev=>{failed=ev.error};
+ r.onend=()=>{if(failed==='language-not-supported'&&DIC.tries<3){DIC.tries++;if(DIC.local)DIC.local=false;else if(DIC.useLang!=='en-US'&&/^en/.test(DIC.useLang))DIC.useLang='en-US';else{dicFail('This language is not available in this browser: choose English (US).');return}setTimeout(dicStart,150);return}
+  if(failed==='not-allowed'||failed==='service-not-allowed'){dicFail('Microphone blocked. Click the padlock/site-settings icon in the address bar → Microphone → Allow, then reload. If you are in the Claude preview, open the GitHub link or the offline file instead.');return}
+  if(failed==='audio-capture'){dicFail('No microphone found. Check that a headset/mic is plugged in and selected in Windows sound settings.');return}
+  if(failed==='network'){dicFail('The speech service is unreachable (offline or blocked network). Use Windows + H in the Draft box instead.');return}
+  if(DIC.on&&!DIC.stopReq){try{r.start();return}catch(e){}}
+  DIC.on=false;dicUI(false,'');window._ac=$('a_tx')?$('a_tx').value:window._ac;render();if(DIC.auto&&(window._ac||'').trim()){acPrev();toast('Dictation stopped · ✨ corrected preview ready'+(phiScan(window._ac)?' · ⚠ possible identifiers: scrub before copying':''))}};
+ DIC.rec=r;DIC.on=true;try{r.start()}catch(e){dicFail('Could not start the microphone: '+e.message);return}
+ if(!DIC.tries)toast('Speak now. Say "new line", "new paragraph", "period", "comma". Click Stop when done.')}
+function dicUI(on,msg){const b=$('dic_btn');if(b){b.textContent=on?'⏹ Stop dictation':'🎙 Dictate';b.classList.toggle('stat',on);b.classList.toggle('pri',!on)}const l=$('dic_live');if(l)l.textContent=msg||''}
+function dicFail(m){DIC.on=false;dicUI(false,'⚠ '+m);toast(m)}
 
 
 /* ===================== render ===================== */
